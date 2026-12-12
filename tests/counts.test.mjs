@@ -7,28 +7,22 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 const SKILLS_DIR = '.claude/skills';
 
 function actualCounts() {
-  let atomic = 0, gateway = 0, entry = 0;
+  let atomic = 0;
   let total = 0;
   for (const d of readdirSync(SKILLS_DIR)) {
     if (!d.startsWith('re-') || !existsSync(`${SKILLS_DIR}/${d}/SKILL.md`)) continue;
     total++;
     const m = /^type:\s*(\w+)/m.exec(readFileSync(`${SKILLS_DIR}/${d}/SKILL.md`, 'utf8'));
     const kind = m ? m[1] : 'atomic';
-    if (kind === 'gateway') gateway++;
-    else if (kind === 'entry') entry++;
-    else atomic++;
+    if (kind !== 'gateway' && kind !== 'entry') atomic++;
   }
-  return { total, atomic, gateway, entry };
+  return { total, atomic };
 }
 
 // file → [正则, 期望口径, 说明]；正则第 1 个捕获组是要比对的数字
 const SITES = [
   ['README.md', /^(\d+) 个逆向工程技能/m, 'total', '首段技能总数'],
-  ['README.md', /^## 技能导航（(\d+)）/m, 'total', '技能导航标题'],
-  ['README.md', /^入口 → (\d+) 大类网关 → (\d+) 原子技能/m, 'gateway+atomic', '前言'],
   ['README_EN.md', /^(\d+) reverse engineering skills/m, 'total', '首段技能总数'],
-  ['README_EN.md', /^## Skill map \((\d+)\)/m, 'total', 'Skill map 标题'],
-  ['README_EN.md', /^Entry → (\d+) category gateways → (\d+) atomic skills/m, 'gateway+atomic', '前言'],
   ['AGENTS.md', /^本仓库是通用逆向工程 AI 技能库（(\d+) 个技能）/m, 'total', '首段技能总数'],
   ['AGENTS.md', /^- 原子技能（(\d+)）/m, 'atomic', '原子技能行'],
   ['CLAUDE.md', /^通用逆向工程 AI 技能库（(\d+) 个技能）/m, 'total', '仓库性质段'],
@@ -56,23 +50,19 @@ test('各处的技能计数与实际目录一致', () => {
   assert.deepEqual(bad, [], `计数不同步：\n${bad.join('\n')}`);
 });
 
-test('README / README_EN 的网关行引用的技能都存在', () => {
-  const missing = [];
+test('中英文 README 的本地链接都存在', () => {
   for (const file of ['README.md', 'README_EN.md']) {
     const text = readFileSync(file, 'utf8');
-    for (const m of text.matchAll(/`(re-[a-z0-9-]+)`/g)) {
-      if (!existsSync(`${SKILLS_DIR}/${m[1]}/SKILL.md`)) missing.push(`${file}: ${m[1]}`);
+    for (const [, path] of text.matchAll(/\]\(((?!https?:\/\/)[^\s)#]+)(?:#[^)]*)?\)/g)) {
+      assert.ok(existsSync(path), `${file}: 找不到 ${path}`);
     }
   }
-  assert.deepEqual(missing, [], `引用了不存在的技能：\n${missing.join('\n')}`);
 });
 
-test('每个技能都在 README 中至少出现一次', () => {
-  const readme = readFileSync('README.md', 'utf8');
-  const absent = readdirSync(SKILLS_DIR)
-    .filter((d) => d.startsWith('re-') && existsSync(`${SKILLS_DIR}/${d}/SKILL.md`))
-    .filter((d) => !readme.includes(d));
-  assert.deepEqual(absent, [], `README 未提及：${absent.join(' ')}`);
+test('中英文 README 都直接链接技能目录', () => {
+  for (const file of ['README.md', 'README_EN.md']) {
+    assert.ok(readFileSync(file, 'utf8').includes('](.claude/skills/)'), `${file}: 缺少技能目录链接`);
+  }
 });
 
 // 测试计数也曾漂移过：CLAUDE.md 写「validate + 103 项测试」，实际已到 168。

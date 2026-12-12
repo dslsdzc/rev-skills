@@ -127,8 +127,7 @@ frontmatter 解析的唯一实现在 `lib/frontmatter.mjs`（`validate.mjs` 与 
 2. **挂载**（缺一即孤儿技能）：网关 SKILL.md 的子技能清单 + `triage.md` 路由表；若是「看到某证据就该触发」的技能，还要挂 `rerouting.md` A 表
 3. 声明 `capabilities`（新标签先加进 `capabilities.md` 注册表）；敏感技能加 `guard`
 4. **同步计数与导航**——计数散落多处，**按清单逐处核对**（曾因只改"记得的几处"漏过 5 处）：
-   - `README.md`：技能总数（首段）、「技能导航（N）」标题、前言「12 大类网关 → N 原子技能」、对应网关的技能行
-   - `README_EN.md`：同上 4 处（`## Skill map (N)`、`N atomic skills`）
+   - `README.md` / `README_EN.md`：首段技能总数；技能列表直接链接目录。
    - `AGENTS.md`：技能总数、原子技能数
    - `package.json` / `.claude-plugin/marketplace.json`：description 里的技能数
    - `CLAUDE.md`：技能总数（仓库性质段）、`OK: N skills validated` 示例、架构图里的原子技能数
