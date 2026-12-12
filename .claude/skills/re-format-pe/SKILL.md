@@ -10,13 +10,12 @@ capabilities: [pe-parser]
 
 ## 何时使用 / 何时不用
 
-- 用：目标是 Windows PE 文件（.exe/.dll/.sys），需要理解结构、找壳特征、定位入口/TLS 回调、映射 RVA 与文件偏移
-- 不用：ELF（走 [[re-format-elf]]）、Mach-O（走 [[re-format-macho]]）；只需函数逻辑（直接反编译技能）
-- 不用：只需快速结论（初勘走 [[re-triage]]）
+- Windows PE（.exe/.dll/.sys）：查结构、壳特征、入口、TLS 回调及 RVA 与文件偏移的映射。
+- ELF → [[re-format-elf]]；Mach-O → [[re-format-macho]]；函数逻辑 → 反编译技能；只需快速结论 → [[re-triage]]。
 
 ## 工具准备
 
-参考 [[re-analyze/platform-tips]] 平台分支——Windows 目标可静态分析免沙箱，动态执行一律沙箱。
+Windows 目标：静态分析可免沙箱，动态执行必须进沙箱。平台差异见 [[re-analyze/platform-tips]]。
 
 ### objdump（binutils）
 
@@ -28,13 +27,11 @@ capabilities: [pe-parser]
 
 ### pefile（Python，推荐主力）
 
-- 全平台: `pip install pefile`（Linux/macOS/Windows/WSL 均可）
-- 验证: `python3 -c "import pefile; print(pefile.__version__)"`
+- Linux/macOS/Windows/WSL：`pip install pefile`。验证：`python3 -c "import pefile; print(pefile.__version__)"`。
 
 ### CFF Explorer（Windows GUI）
 
-- Windows: `choco install cff-explorer`（或从 NTCore 官网下载 Explorer Suite）
-- 验证: 启动 CFF Explorer 打开样本，能正常显示 Dos Header/Sections 面板
+- Windows：`choco install cff-explorer`，或从 NTCore 下载 Explorer Suite。打开样本，确认 Dos Header/Sections 面板正常显示。
 
 ## 操作步骤
 

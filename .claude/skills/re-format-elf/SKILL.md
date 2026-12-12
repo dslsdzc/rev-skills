@@ -10,25 +10,18 @@ capabilities: [elf-parser]
 
 ## 何时使用 / 何时不用
 
-- 用：目标是 Linux ELF 可执行文件或 .so 共享库，需要理解结构、看 .init_array、GOT/PLT 与符号、评估安全属性
-- 不用：PE（走 [[re-format-pe]]）、Mach-O（走 [[re-format-macho]]）；裸二进制固件（非标准 ELF，走 [[re-firmware]] 域）
-- 不用：只需函数逻辑（直接反编译技能）
+- Linux ELF 可执行文件 / .so：查结构、.init_array、GOT/PLT、符号和安全属性。
+- PE → [[re-format-pe]]；Mach-O → [[re-format-macho]]；非标准 ELF 的裸固件 → [[re-firmware]]；只查函数逻辑 → 反编译技能。
 
 ## 工具准备
 
 参考 [[re-analyze/platform-tips]]——ELF 目标多为 Linux 本地分析；跨架构（ARM/MIPS 固件 ELF）可用 QEMU 用户态仿真，静态分析无需沙箱。
 
-### readelf（binutils）
+### binutils：readelf / objdump
 
-- Linux: `apt install binutils` / `dnf install binutils` / `pacman -S binutils`
-- macOS: `brew install binutils`（`greadelf`）
-- WSL: Linux 版
-- 验证: `readelf --version`
-
-### objdump（binutils）
-
-- 同上（macOS 为 `gobjdump`）
-- 验证: `objdump -V`
+- Linux、WSL：`apt install binutils` / `dnf install binutils` / `pacman -S binutils`。
+- macOS：`brew install binutils`（`greadelf`、`gobjdump`）。
+- 验证：`readelf --version`；`objdump -V`。
 
 ### elfutils（eu-* 工具族）
 
@@ -40,8 +33,7 @@ capabilities: [elf-parser]
 
 - Linux: `apt install patchelf` / `dnf install patchelf` / `pacman -S patchelf`
 - macOS: `brew install patchelf`
-- 验证: `patchelf --version`
-- 用途: 分析辅助（改 RPATH/解释器）与修复，分析时先只读
+- 验证：`patchelf --version`。用于分析辅助（改 RPATH/解释器）和修复；分析先只读。
 
 ## 操作步骤
 

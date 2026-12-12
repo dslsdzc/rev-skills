@@ -10,20 +10,17 @@ capabilities: [macho-parser]
 
 ## 何时使用 / 何时不用
 
-- 用：目标是 macOS/iOS 的 Mach-O 二进制（可执行文件/.dylib/.bundle/Framework），需要理解结构、load commands、入口、代码签名、动态库依赖链
-- 用：检查 dylib 注入（LC_LOAD_DYLIB 异常条目）、签名/公证状态、通用二进制多架构片
-- 不用：PE（走 [[re-format-pe]]）、ELF（走 [[re-format-elf]]）
-- 不用：只需函数逻辑（直接反编译技能）；iOS 越狱环境问题属 [[re-mobile]] 域
+- macOS/iOS Mach-O（可执行文件/.dylib/.bundle/Framework）：查结构、load commands、入口、动态库依赖链、签名与公证、多架构片；用 LC_LOAD_DYLIB 异常条目排查 dylib 注入。
+- PE → [[re-format-pe]]；ELF → [[re-format-elf]]；函数逻辑 → 反编译技能；iOS 越狱环境问题 → [[re-mobile]]。
 
 ## 工具准备
 
-参考 [[re-analyze/platform-tips]] macOS 分支——attach/调试受 SIP 与 TCC 限制；静态解析不受影响。
+macOS 的 SIP/TCC 限制 attach 和调试，不影响静态解析。见 [[re-analyze/platform-tips]] 的 macOS 分支。
 
 ### otool（Apple 自带）
 
-- macOS: Xcode Command Line Tools: `xcode-select --install`
-- 验证: `otool --version`
-- Linux 替代: `llvm-otool`（`apt install llvm` / `brew install llvm` / `pacman -S llvm`），功能覆盖 otool 常用子命令
+- macOS：Xcode Command Line Tools（`xcode-select --install`）；验证 `otool --version`。
+- Linux 替代：`llvm-otool`，覆盖 otool 常用子命令。LLVM 安装：`apt install llvm` / `brew install llvm` / `pacman -S llvm`。
 
 ### llvm-objdump（跨平台）
 
@@ -33,8 +30,7 @@ capabilities: [macho-parser]
 
 ### jtool2（深入 Mach-O 结构，macOS）
 
-- macOS: 从 GitHub（intezer/jtool2）clone 后 `make`，或下载 release 二进制
-- 验证: `jtool2 -h sample` 输出 load commands
+- macOS：克隆 GitHub 的 intezer/jtool2 后 `make`，或下载 release 二进制；`jtool2 -h sample` 应输出 load commands。
 
 ### codesign / lipo（macOS 自带）
 

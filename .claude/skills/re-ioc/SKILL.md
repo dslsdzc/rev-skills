@@ -10,14 +10,12 @@ capabilities: [threat-intel]
 
 ## 何时使用 / 何时不用
 
-- 用：分析完成后产出 IOC 列表（hash/域名/IP/路径/互斥体）；写 YARA 规则做样本检测；按标准结构出分析报告
-- 用：需要把行为证据整理成可复现、可分享的结论
-- 不用：还没完成行为/静态分析（IOC 原料在 [[re-behavior]] / [[re-triage]] 产物里）
-- 不用：用户只要一句话结论（仍建议至少给 IOC 与证据路径）
+- 分析后：列 IOC（hash/域名/IP/路径/互斥体）、写 YARA 检测规则、按标准结构出报告，把行为证据整理成可复现、可分享的结论。
+- 行为或静态分析未完成：先从 [[re-behavior]] / [[re-triage]] 获取原料。只要一句话结论：不用完整流程，仍建议附 IOC 和证据路径。
 
 ## 工具准备
 
-本技能以静态处理为主（写规则/扫描文件），不运行样本；运行样本只在 [[re-sandbox]] 内（默认沙箱最高原则，见 [[re-analyze/platform-tips]]）。
+这里只写规则、扫描文件等静态处理。运行样本必须用 [[re-sandbox]]，见 [[re-analyze/platform-tips]]。
 
 ### yara —— 规则引擎
 
@@ -28,8 +26,7 @@ capabilities: [threat-intel]
 
 ### pefile —— PE 结构解析（写 PE 特征用）
 
-- 全平台: `pip install pefile`
-- 验证: `python -c "import pefile; print(pefile.__version__)"`
+- 全平台：`pip install pefile`。验证：`python -c "import pefile; print(pefile.__version__)"`。
 
 ### VT / grep.app 查询（可选）
 
