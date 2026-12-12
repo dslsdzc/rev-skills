@@ -1,12 +1,33 @@
-# 技术结论怎么复核
+# 按领域复核：先查哪里，再下什么结论
 
-适用于防御性故障分析、取证和产物验收。版本号、命令和工具名放在案例里；这里保留换工具仍成立的判断规则。
+这些方法用于防御性排查、取证和产物验收。每节针对该领域里一种常见误判，不依赖某个工具或项目。
 
-1. **先写判据，再选工具。** 指明测的是源码、安装后的产物，还是运行中的行为。先定什么结果支持结论、什么会推翻它。结构正确、内容完整、行为符合预期是不同检查，不能互相替代。参见 [NIST CFTT](https://www.nist.gov/itl/csd/secure-systems-and-applications/computer-forensics-tool-testing-program-cftt/cftt-general-0)。
-2. **保存原件和变化过程。** 对原件、工作副本、导出结果分别标明身份和来源；记录中间转换与失败。摘要只能比对同一范围的字节：压缩包摘要对得上，不说明内容齐全、来源可信或导出正确。把清单覆盖与摘要复核分开验。参见 [SWGDE 17-F-002 v2.1](https://www.swgde.org/documents/published-complete-listing/17-f-002-2-1/) 和 [RFC 8493](https://datatracker.ietf.org/doc/html/rfc8493)。
-3. **用已知结果试一下观测链。** 用无害的已知有、已知无、无法判读三类输入，确认检查能区分命中、正常未命中和检查失败。要排除某件事，先确认观测覆盖了它本应出现的位置和时段；覆盖不明就只写「未观测到」。尝试次数不代替覆盖率。参见 [SWGDE 18-Q-001 v2.1](https://www.swgde.org/documents/published-complete-listing/18-q-001-minimum-requirements-for-testing-tools-used-in-digital-and-multimedia-forensics/) 和 [Git 的不可测版本处理](https://git-scm.com/docs/git-bisect.html)。
-4. **一致不一定是独立佐证。** 两个界面若读的是同一份缓存，仍只有一个来源。关键结论用原始记录或不同数据路径复核；逐项保留原值与转换约定。时间线尤其要区分发生与采集、时区与偏移；不能可靠排序就保留时间范围。参见 [OpenTelemetry 日志模型](https://opentelemetry.io/docs/specs/otel/logs/data-model/) 和 [RFC 9557](https://datatracker.ietf.org/doc/html/rfc9557)。
-5. **把一次成功变成别人能重跑的验证。** 只记录会影响判据的输入、版本、环境与预期输出；遇到差异，在不改其他条件的情况下替换一个变量。把「同一环境重跑成功」与「换环境仍成立」分开写。参见 [Reproducible Builds 定义](https://reproducible-builds.org/docs/definition/) 和 [SLSA v1.2 出处记录](https://slsa.dev/spec/v1.2/build-provenance)。
-6. **结论只提到证据支持的范围。** 写清实际观察、推断、未检查的范围和仍会改变结论的反例。入库时只保留能改变下一次判断或操作的经验；同一条件下被推翻的旧说法直接替换，仍有效的版本分支保留。参见 [SWGDE 18-Q-002 v1.0](https://www.swgde.org/documents/published-complete-listing/18-q-002-swgde-requirements-for-report-writing-in-digital-and-multimedia-forensics/) 和 [NIST SP 800-61r3](https://csrc.nist.gov/pubs/sp/800/61/r3/final)。
+## 日志与时间线
 
-例如：日志导出显示「成功」，只能确认导出程序走完。用一条确定存在的记录核对导出是否覆盖目标时段，再抽查原始记录与导出值是否一致。若时段不完整，结论只能是「导出中未看到」，不能说「没有发生」。
+- **先对齐时钟，再推先后。** 保留事件时间、采集时间和原始时区。先找两个来源都能识别的同一事件，确认时钟偏差或采集延迟。若误差范围重叠，只报先后不明，不按导出表的排序推因果。
+- **没有记录，先查缺在哪一层。** 用一条已知事件核对源日志、采集端和查询结果。只在采集端看不到，就不能判定事件没发生；两个界面读同一个索引也不算两份佐证。[OpenTelemetry 日志模型](https://opentelemetry.io/docs/specs/otel/logs/data-model/) · [RFC 9557](https://datatracker.ietf.org/doc/html/rfc9557)
+
+## 磁盘与介质取证
+
+- **先分清摘要校验的是容器还是内容。** 交接校验比较收到的文件与交接清单；采集校验比较采集流或所声明的原始范围。二者都可能通过，仍有未读取区域；用采集日志另行核对缺口和补零，别把这些字节当成源数据。
+- **复核以采集记录为准，不拿解析器默认值补证据。** 把逻辑扇区、字节偏移和长度的单位写清，再交叉核对分区边界；单位未知时先保留不确定性。具体操作见[镜像完整性与扇区单位](../.claude/skills/re-disk-forensics/references/evidence-integrity.md)。[SWGDE 17-F-002 v2.1](https://www.swgde.org/documents/published-complete-listing/17-f-002-2-1/)
+
+## 数据库快照
+
+- **先找数据库的一致性边界，再解释缺行。** 区分实时视图、快照和导出。格式若把已提交状态分放在主文件与日志，必须用同一时点的完整集合或受支持的一致性备份；不要拼接不同时间的文件。SQLite 的 WAL 就可能包含已提交但尚未写回主文件的数据。
+- **不把能打开当作状态完整。** 在副本上用已知提交的记录核对快照，不在原件上做会改变状态的恢复操作。缺了日志或无法证明同批，就注明只覆盖可见快照，不据此认定记录被删。[SQLite WAL](https://sqlite.org/wal.html)
+
+## 离线抓包排障
+
+- **先确认缺的是显示、采集，还是实际传输。** 在已有的授权抓包里检查显示过滤、记录的捕获长度与原始长度、采集接口和时段；能取得丢包统计时再核对统计。只有显示过滤能通过改视图找回已有记录，采集遗漏不能靠改视图补回。
+- **分开观察到的段和上层消息。** 界面标出某个 TCP 段，不等于已得到完整的上层消息。遇到截断或缺段时，只报告可见部分，不把解析器的摘要当作数据确已完整送达。[Wireshark 用户指南](https://www.wireshark.org/docs/wsug_html/) · [捕获长度](https://wiki.wireshark.org/snaplen)
+
+## 构建与回归
+
+- **先找哪一步首次不一致。** 对比实际启用的配置、编译产物、最终链接或打包产物；能编译不代表功能被连进最终产物。先固定源码和依赖，再一次改变一个因素。若只是字节不同，先排查时间戳、工作路径、依赖版本，别直接等同于运行行为变化。
+- **旧版本打不开或不能构建，记为不可测。** 回归定位用同一入口和同一判据；不可测版本夹在边界上时，只报候选范围，不硬指认第一个出问题的提交。[可复现构建的环境差异](https://reproducible-builds.org/docs/env-variations/) · [Git bisect](https://git-scm.com/docs/git-bisect.html)
+
+## 打包与分发
+
+- **从用户实际拿到的那一份查起。** 分开核对工作区、打包文件清单、仓库里已发布的确切版本、运行时实际加载路径。源码有文件但包内没有，修打包清单；包内有而运行时读到旧内容，查版本解析与加载顺序，不反复重装同一个副本。
+- **复验用干净环境和实际入口。** 用锁定版本的安装结果与发布物对照，检查实际加载的版本及文件。若锁文件和依赖声明不一致，先记录分歧，不顺手改锁文件把问题挡住。[npm pack](https://docs.npmjs.com/cli/pack/) · [npm view](https://docs.npmjs.com/cli/view/) · [npm ci](https://docs.npmjs.com/cli/npm-ci/)

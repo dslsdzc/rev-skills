@@ -105,7 +105,7 @@ Entry → 12 category gateways → 109 atomic skills. See `.claude/skills/` and 
 
 ## Design principles
 
-[Evidence verification methods (Chinese)](docs/evidence-method.md) for defensive diagnostics, forensics, and artifact validation.
+[Verification by domain (Chinese)](docs/evidence-method.md): logs, disks, databases, offline packet captures, builds, and package distribution.
 
 - Blank-slate environment by default: tool missing → guided install via the "Tool preparation" section inside the skill, no interruption
 - Sandbox by default: dynamic analysis always requires a sandbox first
