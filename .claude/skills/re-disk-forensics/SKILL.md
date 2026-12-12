@@ -11,11 +11,11 @@ capabilities: [disk-forensics]
 ## 何时使用 / 何时不用
 
 - 磁盘镜像（dd / E01）或介质：恢复删除文件、重建时间线、查可疑文件和残留。事件响应可查删除内容、写入时间及其他痕迹；分区丢失或损坏可用 testdisk 重建分区表、抢救文件。
-- 内存取证走并列的 [[re-mem-forensics]]；普通可写挂载不属取证（坑 1）；加密卷缺密钥时先取得密钥（坑 2）。
+- 内存取证走 [[re-mem-forensics]]。普通可写挂载不适用于取证：挂载或修复可能改写证据。加密卷没有密钥时，只分析可见的分区结构和引导链。
 
 ## 工具准备
 
-分析用只读工作副本，不写原介质或封存镜像。TestDisk 修复分区表会写入，只能用另建的可丢弃副本（坑 1）。镜像采集与可疑对象提取产物按 SHA-256 和路径存档，见 [[re-analyze/platform-tips]]。
+分析用只读工作副本，不写原介质或封存镜像。TestDisk 修复分区表会改写目标，只能在另建的可丢弃副本上执行。镜像采集与可疑对象提取产物按 SHA-256 和路径存档，见 [[re-analyze/platform-tips]]。
 
 查分区和文件系统用 `mmls`、`fsstat`；校验原始镜像用 SHA-256。工具可用就继续；缺工具或要核对平台时，查[各系统安装、替代和验证命令](references/tool-preparation.md)。
 
@@ -34,7 +34,7 @@ capabilities: [disk-forensics]
    - `sector_bytes` 来自采集记录或可信的镜像元数据，`start` 取 `mmls` 的 Start。下面所有 Sleuth Kit 命令使用同一 `-b`；loop 挂载的字节偏移是 `start * sector_bytes`，不能固定乘 512（见 [[evidence-integrity]]）。
    - ext4: fsstat 输出 superblock/mgroup；NTFS: 输出 $MFT 位置；APFS: mmls 显示 Apple_APFS 容器分区（APFS 内部卷需要 apfs 工具，sleuthkit 对 APFS 支持有限，必要时用 macOS 本机工具）
    - 无分区表（整盘文件系统 / 隐藏分区 / 被删分区表）→ mmls 无输出：直接对镜像 fsstat；分区表重建用 testdisk（步骤 3）
-   - 识别失败且熵高 → 加密卷（BitLocker/FileVault/LUKS），见坑 2
+   - 识别失败且扇区熵高：检查是否为加密卷（BitLocker/FileVault/LUKS）；高熵本身不能确认加密
 
 3. **删除文件恢复（元数据法 + 雕刻法）**：
    ```sh
@@ -46,11 +46,11 @@ capabilities: [disk-forensics]
    tsk_recover -e -b "$sector_bytes" -o "$start" evidence.dd out_all/      # -e = 已分配 + 未分配全部导出（-a 则只导已分配）
    ```
    - fls 输出 `r/r 12345-128-1: 文件名 [DELETED]`——行首 inode 号供 icat；未删除文件也可用 icat 精确提取（比挂载拷贝可控）
-   - 删除恢复结果不是 100%（SSD TRIM/覆写），见坑 5
+   - 找到删除条目不代表能恢复内容；SSD TRIM 和后续覆写都可能使原内容不可读
    - **分区丢失/损坏、元数据法失效 → testdisk / photorec（雕刻）**：
      ```sh
      testdisk repair-copy.dd       # 修复分区表时只用另建的可丢弃副本
-     photorec /d <输出目录> evidence.dd   # 雕刻: 按文件签名扫描恢复（无文件名，见坑 6）
+     photorec /d <输出目录> evidence.dd   # 雕刻: 按文件签名恢复；不保留文件名，恢复结果可能误报
      ```
    - photorec 恢复类型可交互过滤（只雕刻目标扩展名，缩小结果集）；`/d` 指定输出目录
 
@@ -60,7 +60,7 @@ capabilities: [disk-forensics]
    mactime -b bodyfile -d -z UTC > timeline.csv           # -d CSV、-z 指定时区
    ```
    - 时间线回答"什么时候创建/修改/删除/访问"——找异常窗口（凌晨批量写、删除+复制组合、反常的访问时间）
-   - 时间戳可被伪造（timestomp），见坑 4——时间线要与其他来源（USN Journal、系统日志、[[re-mem-forensics]] 内存时间线）交叉验证
+   - 时间戳可被伪造（timestomp）；时间线要与其他来源（USN Journal、系统日志、[[re-mem-forensics]] 内存时间线）交叉验证
    - CSV 里按 MAC 时间过滤删除动作: `grep -i ',d,' timeline.csv`（删除记录）
 
 5. **可疑文件提取（未分配空间/隐藏分区）**：
@@ -96,9 +96,12 @@ capabilities: [disk-forensics]
 
 ## 常见坑与陷阱
 
-- **写操作污染证据（必须只读）**：现象——分析完镜像哈希对不上、文件系统状态前后不一致、报告无法自证；原因——`mount` 默认可写（ext4/NTFS 挂载会重放日志、更新访问时间），或在原设备上直接跑了恢复工具；对策——镜像一律 `mount -o ro,loop,noexec,nodev,nosuid`，ext4 加 `noload`、NTFS 用 `ntfs-3g -o ro,recover=no` 跳过日志重放（见坑 3）；分析前 sha256 存证、分析后复核；物理盘用写保护器或 `blockdev --setro`；只读数据尽量用 sleuthkit 工具（fsstat/fls/icat 只解析不写）而非挂载
+- **写入会改变证据。** 原设备上运行恢复工具、默认可写挂载，或挂载时重放文件系统日志，都可能改变文件系统状态。前后摘要不一致时，原报告已不能用该镜像复核；保留副本和操作记录，从封存镜像重建工作副本。
+  - **原件：** 物理介质用写保护器，或用 `blockdev --setro` 设置软件只读；封存的原始镜像不挂载。
+  - **工作副本：** 优先用 Sleuth Kit（`fsstat`、`fls`、`icat`）直接读取。必须挂载时，Linux loop 用 `mount -o ro,loop,noexec,nodev,nosuid`；分析前记录 SHA-256，分析后复核。
+  - **文件系统例外：** ext4 即使指定 `ro` 也可能重放日志，须加 `noload`。NTFS 若用 ntfs-3g，指定 `-o ro,norecover`；如果驱动因卷未正常卸载而拒绝挂载，保留副本，改用只读解析。见 [ext4 文档](https://docs.kernel.org/admin-guide/ext4.html) 和 [ntfs-3g 手册](https://github.com/tuxera/ntfs-3g/wiki/Manual)。
 - **加密卷（BitLocker/FileVault/LUKS）**：现象——fsstat/testdisk 报"无法识别文件系统"，扇区全是高熵；原因——全卷加密，无密钥看不到内容；对策——密钥路径: ① 系统运行时的内存转储取密钥（[[re-mem-forensics]] 的 Bitlocker FVEK 扫描插件 → `dislocker` 挂载）② 用户密码/恢复密钥（BitLocker 48 位恢复密钥、FileVault 恢复密钥、LUKS passphrase）③ 未加密的启动分区（UEFI/Boot 分区不加密，可提取启动链证据）；工具: dislocker（BitLocker）、`cryptsetup luksOpen`（LUKS）；拿不到密钥则该镜像只能做非内容取证（分区结构/引导链），并如实标注局限
-- **文件系统日志干扰**：现象——fls 看到的文件状态与分析时不一致（文件"回滚"到旧状态），或挂载后镜像哈希变化；原因——ext4 jbd2 / NTFS 日志在挂载时被重放，未提交事务被写回；对策——只读挂载必须带 `noload`（ext4）/ `recover=no`（ntfs-3g）；镜像直接存两份（原始 + 工作副本），分析在副本上做，原始镜像永不挂载
+- **文件系统日志干扰**：现象——fls 看到的文件状态与分析时不一致（文件"回滚"到旧状态），或挂载后镜像哈希变化；原因：挂载恢复可能重放 ext4 jbd2 或 NTFS 的日志，改变副本中可见的状态。对照挂载前后的摘要，按上面的对应文件系统选项重新检查工作副本，勿在原件上重放
 - **时间戳伪造（timestomp）**：现象——时间线里成批文件的时间戳完全一致或明显不合理（如删除时间早于创建时间、全部改为同一时刻）；原因——攻击者/样本用 timestomp 类手法改写 MFT/inode 时间戳（[[re-malware]] 常见收尾动作）；对策——交叉验证: NTFS 的 USN Journal（记录了真实变更序列）、ext4 的访问时间 vs crtime、系统日志、[[re-mem-forensics]] 内存时间线；发现伪造行为本身就是重要取证结论，写进报告而不是当脏数据滤掉
 - **删除 ≠ 可恢复（SSD TRIM/覆写）**：现象——fls 列出一堆 [DELETED] 但 icat 读出来全 0 或取不到；原因——SSD TRIM 已擦除物理块、数据被后续写入覆盖、NTFS 压缩/加密文件；对策——先确认介质类型（HDD/SSD）与删除时间窗口（越早恢复概率越高）；未分配空间走 blkls 看是否有残留，全 0 只报告读到的范围及内容，不能单凭零值区分 TRIM、采集补零和原数据
 - **photorec 雕刻误报**：现象——恢复出大量"文件"但打不开/内容与扩展名不符；原因——签名雕刻只认文件头，真实文件碎片化或被覆写后拼接出假文件；对策——交互菜单按文件类型过滤（只恢复目标类型）、优先验证小文件与关键类型、恢复结果抽查内容并算 sha256 入库（[[re-ioc]]）
