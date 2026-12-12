@@ -60,7 +60,7 @@ DSH scans skill directories in Agent Skills style. Two routes:
 npx rev-skills install --target dsh --global    # -> ~/.dsh/skills (on Windows %USERPROFILE%\.dsh\skills)
 npx rev-skills install --target dsh --project   # -> .dsh/skills
 
-# Route 2: standalone preset -- mounts only this library's skill directory (isolated, no default roots)
+# Route 2: standalone preset -- adds a skill layer without hiding project or user skills
 node bin/dsh.mjs check                          # validate the skill root against DSH discovery rules
 node bin/dsh.mjs preset spec                    # print preset config and resolved skill roots
 node bin/dsh.mjs preset install --apply         # enable preset-rev-skills (config id: rev-skills)

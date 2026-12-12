@@ -50,7 +50,7 @@ npx rev-skills uninstall --target dsh --global
 
 - 预设显示 id（`config.id`）为 `rev-skills`，显示名「逆向工程（rev-skills）」，`order` 为 40；
 - 该预设自带的 `skill-filesystem` 实例用 `includeDefaultRoots: false`，即**该实例自身**不声明第 100–600 档的根，技能根完全由 `customSkillDirs` 指定；但 DSH 读取技能时会把这个预设层与全局层合并，所以项目/用户技能仍与会话可见（同名条目以更近的预设层为准），其他预设不受影响；
-- bundle 自身不带技能副本，技能始终从仓库的 `.claude/skills/` 读取，因此技能增删改不需要重新发布 bundle。
+- npm 包包含 `.claude/skills/` 与 `dsh.patch.yml`。如果解析到的是已安装包的技能目录，GitHub 上的改动不会更新这份副本，需要发布并升级包；如果命中本地工作区或外部技能根，需更新实际命中的目录，不必为此重发 npm 包。
 
 `customSkillDirs` 的解析顺序（取第一个通过校验的候选；校验 = 目录存在且其中至少有一个 `re-` 开头的条目）：
 
@@ -103,9 +103,11 @@ dsh plugin --profile <profile> remove rev-skills
 node bin/dsh.mjs preset uninstall --apply    # 仓库自带 CLI 的等价路径（有备份时从备份还原）
 ```
 
+**发布前检查**：用 `npm pack --dry-run --ignore-scripts` 确认打包清单同时包含 `dsh.patch.yml` 与 `.claude/skills/` 下的技能。
+
 **发布面的一个硬约束**：bundle 的补丁文件必须出现在该包 `package.json` 的 `files` 列表里。pnpm 处理 `file:` 依赖时按 `files` 复制内容，漏列时 `add` 会报 `failed to read overlay …/node_modules/rev-skills/dsh.patch.yml: ENOENT` 并整体回滚（测试里有对应回归断言）。
 
-适用场景：需要一个只见得到本库技能、且带固定工具与提示词的独立 agent 预设。
+适用场景：需要独立的预设配置。它不是技能隔离模式：项目和用户技能仍可能可见。
 
 ## 3. DSH 强制的兼容规则
 
@@ -147,7 +149,7 @@ YAML 本身按换行解析，DSH 允许分界行尾带 CR；本库随库脚本�
 | 预设不出现 | bundle 名不在 profile 的 `dsh.profile.bundles`，或依赖未安装 | 跑 `node bin/dsh.mjs preset status`；补 bundle 行与依赖后重装 profile |
 | 预设改完没生效 | profile 未重新安装/未应用 | `node bin/dsh.mjs preset install --apply`，或从 GUI 插件管理器重新安装 bundle |
 | 旧会话看不到新预设 | 已存在的会话保留创建时的插件组合 | 新开一个会话（旧会话不会热切预设） |
-| 技能根解析到了别处 | `REV_SKILLS_DIR` 或 `<DSH_HOME>/skills` 先命中，且其中存在 `re-` 条目 | 用 `node bin/dsh.mjs preset spec` 看命中项，清掉不该命中的目录或变量 |
+| 升级了包，仍显示旧技能 | `REV_SKILLS_DIR` 或 `<DSH_HOME>/skills` 先命中；升级只替换包内副本 | 在与宿主一致的环境中用 `node bin/dsh.mjs preset spec` 检查候选顺序，再更新实际使用的目录或修正覆盖项 |
 | 改了技能正文但会话里没变 | 正文按需加载，编辑正文不需重启 | 重新触发该技能即可 |
 | 改了技能 frontmatter 但会话里没变 | frontmatter 在启动/加载时解析并缓存 | 重启 DSH 会话（或重载技能根）后生效 |
 | 技能正文被截断 | 正文超过 8192 字符被预设裁剪 | 直接读文件，或把长技能拆分为正文 + `references/` |
