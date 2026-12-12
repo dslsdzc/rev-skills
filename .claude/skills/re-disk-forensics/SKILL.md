@@ -19,7 +19,7 @@ capabilities: [disk-forensics]
 
 ## 工具准备
 
-取证铁律：**只读**。本技能所有工具只读镜像文件、不挂载可写、不在原介质上写任何东西（见坑 1）。镜像获取与可疑对象提取的结果按 sha256 + 路径存档（取证要求可追溯，见 [[re-analyze/platform-tips]]）。
+取证分析用只读工作副本，不写原介质或封存镜像。TestDisk 的分区表修复会写目标，只能对另建的可丢弃副本使用（见坑 1）。镜像获取与可疑对象提取的结果按 sha256 + 路径存档（取证要求可追溯，见 [[re-analyze/platform-tips]]）。
 
 ### sleuthkit —— 取证分析主力（fls/icat/tsk_recover/mmls/fsstat/blkls）
 
@@ -59,24 +59,15 @@ capabilities: [disk-forensics]
 
 按顺序执行，每步产物（镜像/提取文件/时间线）存档 sha256 + 路径（供 [[re-ioc]] 报告引用）。
 
-1. **只读镜像获取（先存证后动手）**：
-   ```sh
-   sha256sum /dev/sdX > evidence.sha256     # 原始介质哈希存证（分析前后复核）
-   dd if=/dev/sdX of=evidence.dd bs=4M conv=noerror,sync status=progress
-   sha256sum evidence.dd >> evidence.sha256 # 镜像哈希复核，与源哈希一致才继续
-   ```
-   - 物理盘优先用写保护器（USB write-blocker）；软件写保护 `blockdev --setro /dev/sdX`
-   - 分区镜像: `dd if=/dev/sdX1 ...` 只镜像目标分区；整盘镜像保留分区表与未分配空间（未分配空间常含残留证据，见步骤 5）
-   - 证据格式: raw dd 最通用；长期保存用 E01（`ewfacquire /dev/sdX`，内置校验与压缩）
-   - 已有多份镜像（事件响应常用方案）时直接进入步骤 2，别重复取
+1. **验证证据并建立工作副本**：到手已有镜像也先验证，不直接跳到分析。记录原始镜像或采集流的校验值、校验范围、扇区大小与读错日志。原始镜像封存，以下示例中的 `evidence.dd` 指已核验的工作副本。完整操作见 [[evidence-integrity]]。
 
 2. **分区与文件系统识别（ext4 / NTFS / APFS）**：
    ```sh
    file evidence.dd                          # 常见文件系统魔数初判
-   mmls evidence.dd                          # 分区表布局（含 start 扇区偏移）
-   fsstat -o <分区start> evidence.dd         # 文件系统类型与元数据统计
+   mmls -b "$sector_bytes" evidence.dd        # 分区表布局（Start 的单位是扇区）
+   fsstat -b "$sector_bytes" -o "$start" evidence.dd
    ```
-   - sleuthkit 的 `-o` 参数是**扇区偏移**，直接填 mmls 输出的 start 列；loop 挂载则换算字节 `offset=$((start*512))`
+   - `sector_bytes` 来自采集记录或可信的镜像元数据，`start` 取 `mmls` 的 Start。下面所有 Sleuth Kit 命令使用同一 `-b`；loop 挂载的字节偏移是 `start * sector_bytes`，不能固定乘 512（见 [[evidence-integrity]]）。
    - ext4: fsstat 输出 superblock/mgroup；NTFS: 输出 $MFT 位置；APFS: mmls 显示 Apple_APFS 容器分区（APFS 内部卷需要 apfs 工具，sleuthkit 对 APFS 支持有限，必要时用 macOS 本机工具）
    - 无分区表（整盘文件系统 / 隐藏分区 / 被删分区表）→ mmls 无输出：直接对镜像 fsstat；分区表重建用 testdisk（步骤 3）
    - 识别失败且熵高 → 加密卷（BitLocker/FileVault/LUKS），见坑 2
@@ -84,24 +75,24 @@ capabilities: [disk-forensics]
 3. **删除文件恢复（元数据法 + 雕刻法）**：
    ```sh
    # 元数据法（保留文件名/路径/时间）—— sleuthkit
-   fls -r -o <分区start> evidence.dd                       # 全部文件，含 [DELETED]
-   fls -o <分区start> evidence.dd <inode>                  # 指定目录 inode 下文件
-   icat -o <分区start> evidence.dd <inode> > rec.bin       # 按 inode 提取（含删除文件）
-   tsk_recover -o <分区start> evidence.dd out/             # 恢复已删除（未分配）文件——这是默认行为
-   tsk_recover -e -o <分区start> evidence.dd out_all/      # -e = 已分配 + 未分配全部导出（-a 则只导已分配）
+   fls -r -b "$sector_bytes" -o "$start" evidence.dd                       # 全部文件，含 [DELETED]
+   fls -b "$sector_bytes" -o "$start" evidence.dd <inode>                  # 指定目录 inode 下文件
+   icat -b "$sector_bytes" -o "$start" evidence.dd <inode> > rec.bin       # 按 inode 提取（含删除文件）
+   tsk_recover -b "$sector_bytes" -o "$start" evidence.dd out/             # 恢复已删除（未分配）文件——这是默认行为
+   tsk_recover -e -b "$sector_bytes" -o "$start" evidence.dd out_all/      # -e = 已分配 + 未分配全部导出（-a 则只导已分配）
    ```
    - fls 输出 `r/r 12345-128-1: 文件名 [DELETED]`——行首 inode 号供 icat；未删除文件也可用 icat 精确提取（比挂载拷贝可控）
    - 删除恢复结果不是 100%（SSD TRIM/覆写），见坑 5
    - **分区丢失/损坏、元数据法失效 → testdisk / photorec（雕刻）**：
      ```sh
-     testdisk evidence.dd          # 交互: 恢复丢失分区表 / Advanced → Undelete
+     testdisk repair-copy.dd       # 修复分区表时只用另建的可丢弃副本
      photorec /d <输出目录> evidence.dd   # 雕刻: 按文件签名扫描恢复（无文件名，见坑 6）
      ```
    - photorec 恢复类型可交互过滤（只雕刻目标扩展名，缩小结果集）；`/d` 指定输出目录
 
 4. **时间线重建（fls -m → mactime）**：
    ```sh
-   fls -r -m / -o <分区start> evidence.dd > bodyfile      # -m 生成 body file（挂载点写 /）
+   fls -r -m / -b "$sector_bytes" -o "$start" evidence.dd > bodyfile      # -m 生成 body file（挂载点写 /）
    mactime -b bodyfile -d -z UTC > timeline.csv           # -d CSV、-z 指定时区
    ```
    - 时间线回答"什么时候创建/修改/删除/访问"——找异常窗口（凌晨批量写、删除+复制组合、反常的访问时间）
@@ -111,10 +102,10 @@ capabilities: [disk-forensics]
 5. **可疑文件提取（未分配空间/隐藏分区）**：
    ```sh
    # 未分配块（含删除文件残留、缓存、临时数据）
-   blkls -o <分区start> evidence.dd > unallocated.bin
+   blkls -b "$sector_bytes" -o "$start" evidence.dd > unallocated.bin
    strings -n 8 unallocated.bin | grep -iE 'key|password|flag|http' | head -50
    # 分区表空隙（slack space）/隐藏分区: 按 mmls 相邻分区起止手工截取
-   dd if=evidence.dd of=gap.bin bs=512 skip=$((A_end+1)) count=$((B_start-A_end-1))   # mmls 的 End 是含端点的末扇区（Length=End-Start+1）；两分区之间的空白 = A_end+1 .. B_start-1。更省事：直接用 mmls 列出的 Unallocated 项 Start/Length
+   dd if=evidence.dd of=gap.bin bs="$sector_bytes" skip=$((A_end+1)) count=$((B_start-A_end-1))   # mmls 的 End 是含端点的末扇区（Length=End-Start+1）；两分区之间的空白 = A_end+1 .. B_start-1。更省事：直接用 mmls 列出的 Unallocated 项 Start/Length
    ```
    - 未分配空间是"删除≠消失"的主战场：凭据/密钥/URL/文档残片常留在那里
    - 被删除/隐藏分区: testdisk 扫描重建分区表项后，把重建分区按步骤 3 流程恢复文件
@@ -145,5 +136,5 @@ capabilities: [disk-forensics]
 - **加密卷（BitLocker/FileVault/LUKS）**：现象——fsstat/testdisk 报"无法识别文件系统"，扇区全是高熵；原因——全卷加密，无密钥看不到内容；对策——密钥路径: ① 系统运行时的内存转储取密钥（[[re-mem-forensics]] 的 Bitlocker FVEK 扫描插件 → `dislocker` 挂载）② 用户密码/恢复密钥（BitLocker 48 位恢复密钥、FileVault 恢复密钥、LUKS passphrase）③ 未加密的启动分区（UEFI/Boot 分区不加密，可提取启动链证据）；工具: dislocker（BitLocker）、`cryptsetup luksOpen`（LUKS）；拿不到密钥则该镜像只能做非内容取证（分区结构/引导链），并如实标注局限
 - **文件系统日志干扰**：现象——fls 看到的文件状态与分析时不一致（文件"回滚"到旧状态），或挂载后镜像哈希变化；原因——ext4 jbd2 / NTFS 日志在挂载时被重放，未提交事务被写回；对策——只读挂载必须带 `noload`（ext4）/ `recover=no`（ntfs-3g）；镜像直接存两份（原始 + 工作副本），分析在副本上做，原始镜像永不挂载
 - **时间戳伪造（timestomp）**：现象——时间线里成批文件的时间戳完全一致或明显不合理（如删除时间早于创建时间、全部改为同一时刻）；原因——攻击者/样本用 timestomp 类手法改写 MFT/inode 时间戳（[[re-malware]] 常见收尾动作）；对策——交叉验证: NTFS 的 USN Journal（记录了真实变更序列）、ext4 的访问时间 vs crtime、系统日志、[[re-mem-forensics]] 内存时间线；发现伪造行为本身就是重要取证结论，写进报告而不是当脏数据滤掉
-- **删除 ≠ 可恢复（SSD TRIM/覆写）**：现象——fls 列出一堆 [DELETED] 但 icat 读出来全 0 或取不到；原因——SSD TRIM 已擦除物理块、数据被后续写入覆盖、NTFS 压缩/加密文件；对策——先确认介质类型（HDD/SSD）与删除时间窗口（越早恢复概率越高）；未分配空间走 blkls 看是否有残留，全 0 就如实报告"已被擦除"
+- **删除 ≠ 可恢复（SSD TRIM/覆写）**：现象——fls 列出一堆 [DELETED] 但 icat 读出来全 0 或取不到；原因——SSD TRIM 已擦除物理块、数据被后续写入覆盖、NTFS 压缩/加密文件；对策——先确认介质类型（HDD/SSD）与删除时间窗口（越早恢复概率越高）；未分配空间走 blkls 看是否有残留，全 0 只报告读到的范围及内容，不能单凭零值区分 TRIM、采集补零和原数据
 - **photorec 雕刻误报**：现象——恢复出大量"文件"但打不开/内容与扩展名不符；原因——签名雕刻只认文件头，真实文件碎片化或被覆写后拼接出假文件；对策——交互菜单按文件类型过滤（只恢复目标类型）、优先验证小文件与关键类型、恢复结果抽查内容并算 sha256 入库（[[re-ioc]]）

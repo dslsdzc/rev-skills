@@ -1,0 +1,24 @@
+# 镜像接收、校验与扇区单位
+
+## 接收镜像时先核对哈希对象
+
+- 从采集记录确认参考摘要覆盖的对象：源数据流、单个文件、容器分卷或完整数据集。不要把 E01 容器文件的哈希直接与原始数据流的哈希比较；容器数据用对应验证工具检查，容器文件本身的 SHA-256 用于交接复核。
+- 用采集时或可信交接时记录的参考值验证接收物，再建立并验证只读工作副本。没有先前的参考值时，当前计算的值是接收基线，不证明它与原始介质一致。
+- 读错、跳过范围或补零要单独记录。镜像能打开、摘要后来稳定，都不能证明采集没有丢数据。例如 GNU `dd` 的 `conv=noerror,sync` 会继续处理读错并以零补齐输入块；不能把这些字节当作源数据，也不能把该参数当作完整性验证。
+
+以下只复核已存在的普通文件，不访问设备。对已验证的单文件 raw 镜像：
+
+```sh
+# 在封存目录之外创建工作副本；文件名仅为示例。
+cp sealed/evidence.dd evidence.dd
+# 清单中的参考值必须来自可信采集或交接记录，不是现场用待验证副本算出来的。
+sha256sum --check trusted.sha256
+```
+
+清单须包含工作副本相对于当前目录的路径。分析前后用同一份清单复核；若校验失败，先保留两者和日志，不覆盖原件或改参考摘要。上述 GNU 命令与镜像容器自身的验证是两件事。
+
+## 用逻辑扇区大小换算偏移
+
+`mmls` 的 Start 和 Sleuth Kit 的 `-o` 用扇区；loop 的偏移用字节。裸镜像通常不带源设备的扇区大小，优先查采集记录，不用工具默认的 512 当证据。假设逻辑扇区为 4096 字节、Start 为 256，字节偏移为 1,048,576 而不是 131,072。向各 Sleuth Kit 命令传同一个 `-b` 值；不知道扇区大小时，记录不确定性，不按猜测所得的偏移写结论。
+
+出处：[SWGDE 17-F-002 2.1](https://www.swgde.org/documents/published-complete-listing/17-f-002-2-1/)、[GNU Coreutils：dd](https://www.gnu.org/software/coreutils/manual/html_node/dd-invocation.html)、[Sleuth Kit：mmls](https://www.sleuthkit.org/sleuthkit/man/mmls.html)、[Sleuth Kit：fsstat](https://www.sleuthkit.org/sleuthkit/man/fsstat.html)。

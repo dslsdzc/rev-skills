@@ -103,7 +103,7 @@ dsh plugin --profile <profile> remove rev-skills
 node bin/dsh.mjs preset uninstall --apply    # 仓库自带 CLI 的等价路径（有备份时从备份还原）
 ```
 
-**发布前检查**：用 `npm pack --dry-run --ignore-scripts` 确认打包清单同时包含 `dsh.patch.yml` 与 `.claude/skills/` 下的技能。
+**发布前检查**：用 [`npm pack --dry-run --ignore-scripts`](https://docs.npmjs.com/cli/pack/) 检查当前工作区的打包清单，确认包括补丁、技能和 README 指向的本指南。工作区打包通过不代表 registry 上已发布的旧版本也包含这些文件。
 
 **发布面的一个硬约束**：bundle 的补丁文件必须出现在该包 `package.json` 的 `files` 列表里。pnpm 处理 `file:` 依赖时按 `files` 复制内容，漏列时 `add` 会报 `failed to read overlay …/node_modules/rev-skills/dsh.patch.yml: ENOENT` 并整体回滚（测试里有对应回归断言）。
 
@@ -119,7 +119,7 @@ node bin/dsh.mjs preset uninstall --apply    # 仓库自带 CLI 的等价路径�
 4. **`name` 语法**：必须匹配 `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`（小写字母、数字、单连字符分段），并且与目录名一致。
 5. **`description` 非空**：缺失或空串即不注册。本库另有更严的约束——`description` 必须同时含 CJK 与拉丁字母（`validate.mjs` 强制，保证中英触发词都可命中）。
 6. **可选键**：`whenToUse`、`metadata`、`disable-model-invocation`、`user-invocable`；本库技能不需要它们即可被发现。
-7. **工具结果裁剪**：标准预设会裁剪超过 **8192 字符**的工具结果。本库有 **32 个** `SKILL.md` 的文件字符数超过该阈值（CRLF 检出下为 34；`node bin/dsh.mjs check` 会逐条列出字符数与正文行数，最长 `re-kernel`，约 19979 字符），这些技能被加载时正文可能被截断——需要完整内容时直接读文件，或把该技能拆分为「正文 + `references/`」。
+7. **工具结果裁剪**：标准预设会裁剪超过 **8192 字符**的工具结果。用 `node bin/dsh.mjs check` 查看当前检出的超限列表和字符数，这些技能被加载时正文可能被截断——需要完整内容时直接读文件，或把该技能拆分为「正文 + `references/`」。
 
 本机自检 frontmatter 的最短路径：
 
@@ -128,7 +128,7 @@ node validate.mjs      # 结构校验（frontmatter / 命名 / 能力标签 / �
 node bin/dsh.mjs check # 按 DSH 发现规则校验技能根（一层布局 / 分界行 / name 文法 / 裁剪阈值）
 ```
 
-YAML 本身按换行解析，DSH 允许分界行尾带 CR；本库随库脚本（`validate.mjs` / `lib/frontmatter.mjs`）按 LF 解析，因此检出的工作区行尾须与仓库声明一致（`.gitattributes` 与 `core.autocrlf` 的取向见仓库根）。
+YAML 本身按换行解析，DSH 允许分界行尾带 CR；本库的 frontmatter 解析也会先将 CRLF 归一为 LF；这不代表不同检出方式的原始文件字符计数完全相同。
 
 ## 4. 验证
 
