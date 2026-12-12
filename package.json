@@ -7,6 +7,7 @@
     "bin",
     "dsh.patch.yml",
     "docs/dsh-integration.md",
+    "docs/evidence-method.md",
     "lib",
     "README.md",
     "README_EN.md",

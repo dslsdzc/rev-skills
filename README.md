@@ -105,6 +105,8 @@ node bin/dsh.mjs preset install --apply         # 启用 preset-rev-skills（con
 
 ## 设计原则
 
+[通用复核方法](docs/evidence-method.md)：在防御性排查、取证和产物验收中，判断证据能支持什么结论。
+
 - 默认空白环境：工具未装 → 技能内「工具准备」引导安装，不中断
 - 默认沙箱：一切动态分析强制前置
 - 默认转储优先：内存读取默认 gcore 转储
