@@ -1,49 +1,39 @@
-# 按领域复核
+# 复核方法
 
-## 日志：两条记录谁先发生？
+## 日志
 
-先找两个来源都记录过的同一事件，比如同一个请求 ID。对照各自的事件时间、采集时间和原始时区；有多组锚点就看偏差是否稳定。两条记录的时间误差范围有重叠，就标为顺序不明。
+- 以同一请求 ID 对齐多端记录，用多组记录估计时钟偏差。保留原始时区，分开记事件时间和采集时间。误差区间重叠时不判先后。
+- 用已知事件逐段查：源日志 → 采集端 → 索引 → 查询过滤。两个界面共用一个索引，只算一个来源。
 
-查不到事件时，拿一条确定存在的记录从源日志查到采集端，再查索引和筛选条件。确定缺在哪一段再下结论。两个界面读同一个索引，只算一个来源。
+[日志字段](https://opentelemetry.io/docs/specs/otel/logs/data-model/) · [时区与偏移](https://datatracker.ietf.org/doc/html/rfc9557)
 
-参考：[OpenTelemetry 日志模型](https://opentelemetry.io/docs/specs/otel/logs/data-model/) · [RFC 9557](https://datatracker.ietf.org/doc/html/rfc9557)
+## 磁盘镜像
 
-## 磁盘镜像：校验过的是哪一段数据？
+封存原件，用工作副本。交接摘要验收到的文件，采集摘要验指定的数据流；漏读范围和补零另查采集日志。扇区号转字节偏移前查逻辑扇区大小，别默认乘 512。
 
-拿到镜像，核对三样：交接清单里的文件摘要、采集记录里的读取范围、采集日志里的读错和补零。收到的文件与交接清单一致，不能排除采集时已经漏读。封存原件，在工作副本上分析。
+[镜像校验与偏移](../.claude/skills/re-disk-forensics/references/evidence-integrity.md) · [采集规范](https://www.swgde.org/documents/published-complete-listing/17-f-002-2-1/)
 
-读分区表前确认逻辑扇区大小。起始扇区号乘以逻辑扇区大小才是字节偏移；采集记录没有给单位时，别把解析器默认的 512 当成已知值。
+## 数据库快照
 
-参考：[镜像校验和扇区换算](../.claude/skills/re-disk-forensics/references/evidence-integrity.md) · [SWGDE 17-F-002 v2.1](https://www.swgde.org/documents/published-complete-listing/17-f-002-2-1/)
+取同一时点的主文件及所需事务日志，或用数据库提供的一致性备份。在副本上查已知提交的记录。SQLite 主文件单独能打开，但可能漏掉 WAL 中已提交的行；缺 WAL 时不据此判断删除。
 
-## 数据库：少一行，还是快照少了东西？
+[SQLite WAL](https://sqlite.org/wal.html)
 
-先核对备份方式。数据库若把已提交的修改暂存在事务日志里，就要用同一时点的主文件和必要日志，或用数据库支持的一致性备份。不要从不同时间的备份里拼文件。
+## 离线抓包
 
-在副本上查一条已知提交的记录。比如 SQLite 只拿主文件仍可能正常打开，却看不到尚未写回、只在 WAL 里的记录。日志缺失时写「这份快照未见」，别写「记录已删除」。
+1. 清除显示过滤，核对采集接口、时间范围和可用的丢包统计。
+2. 捕获长度小于原始长度，说明该帧在记录里被截断。上层消息缺段时，只报告抓到的部分；这份抓包不能证明对端没收到。
 
-参考：[SQLite WAL](https://sqlite.org/wal.html)
+[抓包指南](https://www.wireshark.org/docs/wsug_html/) · [捕获长度](https://wiki.wireshark.org/snaplen)
 
-## 离线抓包：是没显示、没抓到，还是没发？
+## 构建
 
-在已有的授权抓包里，先清除显示过滤，再核对采集接口、时段、捕获长度和可用的丢包统计。捕获长度小于原始长度，说明该帧只存了部分字节；改显示过滤找不回这些字节。
+从生效配置、中间产物到交付物，找功能首次缺失的位置。产物仅字节不同时，先查时间戳、路径和依赖，再测行为。定位回归时用同一入口和判据；构建不了的版本标为不可测，必要时只报提交区间。
 
-单个 TCP 段能被识别，也不能说明上层消息完整。缺段或截断时报告能看到的范围，别从一份不完整的抓包推断对端有没有收到。
+[构建环境](https://reproducible-builds.org/docs/env-variations/) · [Git bisect](https://git-scm.com/docs/git-bisect.html)
 
-参考：[Wireshark 用户指南](https://www.wireshark.org/docs/wsug_html/) · [捕获长度](https://wiki.wireshark.org/snaplen)
+## 包分发
 
-## 构建：功能在哪一步丢了？
+从报错机器查实际加载路径和版本，再查该版本的包清单。包里缺文件，查打包配置；包里有、运行时却读到旧文件，查版本解析和路径优先级。用同版本、同入口在干净环境复测，原锁文件留着对照。
 
-先看生效配置，再查中间产物，最后查交付物。同一个功能，可能没启用、没编出来，也可能编出来了却没链接或没打包。两次构建只出现字节差异时，先核对时间戳、路径和依赖，再用同一入口比较行为。
-
-找回归时先验证确实能通过和确实会失败的两个版本。中间版本若无法构建，记为不可测；无法缩到一个提交，就报告候选区间。
-
-参考：[可复现构建的环境差异](https://reproducible-builds.org/docs/env-variations/) · [Git bisect](https://git-scm.com/docs/git-bisect.html)
-
-## 包分发：用户实际用的是哪一份？
-
-从报错环境查已装版本和加载路径，再看该版本实际发布的包。工作区有文件、发布包里没有，查打包清单；包里有而程序读到旧文件，查路径优先级和版本解析。
-
-在干净环境安装同一个发布版本，跑出问题时用的入口。锁文件与依赖声明不一致，先保留现场；重写锁文件后通过，不能证明原来的版本组合没问题。
-
-参考：[npm pack](https://docs.npmjs.com/cli/pack/) · [npm view](https://docs.npmjs.com/cli/view/) · [npm ci](https://docs.npmjs.com/cli/npm-ci/)
+[包清单](https://docs.npmjs.com/cli/pack/) · [发布版本](https://docs.npmjs.com/cli/view/) · [锁定安装](https://docs.npmjs.com/cli/npm-ci/)
