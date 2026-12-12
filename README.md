@@ -18,7 +18,7 @@ npx rev-skills install --dry-run   # 预览，不写文件
 npx rev-skills uninstall
 ```
 
-用 `--global` 或 `--project` 指定范围。其他宿主用 `--target <值>`：
+用 `--global` 或 `--project` 指定范围。Cline、Cursor、Copilot、Windsurf 只支持项目安装。其他宿主用 `--target <值>`：
 
 | 宿主 | 值 | 安装结果 |
 |---|---|---|

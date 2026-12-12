@@ -18,7 +18,7 @@ npx rev-skills install --dry-run   # Preview without writing files
 npx rev-skills uninstall
 ```
 
-Use `--global` or `--project` to set the scope. For other hosts, pass `--target <value>`:
+Use `--global` or `--project` to set the scope. Cline, Cursor, Copilot, and Windsurf support project installs only. For other hosts, pass `--target <value>`:
 
 | Host | Value | Output |
 |---|---|---|
