@@ -38,6 +38,8 @@ capabilities: [memory-forensics, threat-intel, mobile-forensics]
 
 - 有分布式追踪时，用 `TraceId` 聚合同一请求，用 `TraceId` 加 `SpanId` 区分请求内的操作。多个服务的日志属于同一个 trace，并不表示它们记录了同一件事；估计时钟偏差时只选能确认对应的事件。只有 `ObservedTimestamp` 时，可以按它查采集窗口，但要标成观察时间，不能拿来算请求耗时。
 
+- **journald 重启后不要直接接单调时间**：保留原 journal 文件，离线用 `journalctl --file=<副本> -o export` 导出字段。同机同一 `_BOOT_ID` 内可用 `__MONOTONIC_TIMESTAMP` 辅助排序；跨启动或机器单独对齐，不能拿单调值直接相减。墙钟跳变时，同时保留源时间和 `__REALTIME_TIMESTAMP`。见 [systemd 日志字段](https://www.freedesktop.org/software/systemd/man/256/systemd.journal-fields.html)。
+
 [日志字段](https://opentelemetry.io/docs/specs/otel/logs/data-model/) · [时区与偏移](https://datatracker.ietf.org/doc/html/rfc9557)
 
 ## 容器镜像取证

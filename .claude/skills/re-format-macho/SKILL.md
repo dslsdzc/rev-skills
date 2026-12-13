@@ -97,11 +97,12 @@ macOS 的 SIP/TCC 限制 attach 和调试，不影响静态解析。见 [[re-ana
 8. **代码签名检查**：
    ```sh
    codesign -dv sample 2>&1          # 签名类型（adhoc / Apple Development / not signed）
-   codesign --verify --deep sample   # 完整性验证
+   codesign --verify --deep --strict --verbose=2 sample   # 校验签名及嵌套代码
    jtool2 --sig sample | head -20    # LC_CODE_SIGNATURE 细节（CodeDirectory/哈希）
    ```
    - `adhoc`：自签，可被修改后重签（`codesign -f -s - sample`）
-   - Apple 签名：修改任何字节都会失效；Library Validation 开启时注入 dylib 会失败
+   - 修改签名覆盖的数据会导致校验失败。完整性检查通过也不代表 Gatekeeper 会放行；需在目标 macOS 上另测分发策略，macOS 14+ 可对应用包用 `syspolicy_check distribution Sample.app`。Library Validation 是独立的运行时限制。见 [Apple TN2206](https://developer.apple.com/library/archive/technotes/tn2206/_index.html)与 [Apple DTS 的分发检查说明](https://developer.apple.com/forums/thread/739357)。
+   - **通用二进制与 dSYM 按架构配对**：用 `dwarfdump --uuid` 分别读二进制和 dSYM，对照崩溃报告里对应架构的 UUID。arm64 片匹配不表示 x86_64 片也匹配；UUID 不同就先保留地址。见 [Apple：查找调试符号](https://developer.apple.com/documentation/xcode/locating-a-missing-debug-symbol-file?language=occ)。
    - 无 LC_CODE_SIGNATURE = 未签名（iOS 上无法直接运行）
 
 9. **手工解析与验证**：load command 输出异常/头字段被伪造时，用 `xxd` + Python `struct` 按偏移直接解析 mach_header 与各 LC（最小可运行示例与字节样例见 [[examples]]），别把解析失败当"损坏文件"丢弃。

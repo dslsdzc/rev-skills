@@ -112,6 +112,9 @@ Windows 目标：静态分析可免沙箱，动态执行必须进沙箱。平台
    print("cert table file offset:", hex(sec.VirtualAddress), "size:", hex(sec.Size))
    ```
 
+   - **证书表存在只说明文件里有证书数据**。用 Windows SDK 的 `signtool verify /pa /v sample.exe` 核对 Authenticode；没内嵌表的系统文件也可能由目录文件签名，可用 `signtool verify /a /pa /v sample.exe` 查本机匹配的目录签名。记录验证策略和环境；需要确认两份文件的字节是否相同，另比 SHA-256。见 [Microsoft SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)。
+   - **PE 与外置 PDB 配对**：常见的 RSDS 记录按 GUID 和 Age 匹配 PDB；文件名相同不代表同一次构建。看现场模块的调试目录和 WinDbg 的符号加载诊断（`!sym noisy`）；匹配失败时保留模块偏移，别抄其他版本的函数名。见 [Microsoft 符号存储格式](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/symbol-storage-format)。
+
 ## 老运行时识别（Delphi / VB6）
 
 老 PE 样本里两类遗留运行时——Delphi（VCL）与 VB6——结构特征鲜明，不必等反编译，格式解析阶段（节表/资源/导入）即可判定。

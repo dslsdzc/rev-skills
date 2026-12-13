@@ -96,6 +96,8 @@ capabilities: [plugin-development]
 - **自动二分遇到不可测版本**：`git bisect run` 的脚本只在提交无法测试时返回 125（如历史依赖已无法取得）；已确认属于目标回归的失败照常标坏。跳过项挨着边界时，报告候选范围，不把第一个成功构建的坏版本当作唯一引入点。见 [Git bisect](https://git-scm.com/docs/git-bisect)。
 - **锁文件有包，磁盘却没有**：npm 的平台约束（`os`、`cpu`、`libc`）和 `omit` 可使可选依赖不出现在安装目录，即使锁文件里有解析结果。先记录故障机的平台和实际 npm 配置；同版本复测时保留原锁文件及其生成所用的依赖解析选项。见 [npm ci](https://docs.npmjs.com/cli/npm-ci/)与 [package.json](https://docs.npmjs.com/files/package.json/)。
 
+- **插件 ZIP 能列目录不等于能读内容**：对可信来源的归档，可用 Python `ZipFile.testzip()` 逐成员检查头和 CRC；再核对宿主所需入口是否在正确层级。CRC 通过不证明来源可信，也不等于宿主兼容。未知归档先限制成员数和解压总量，不直接解包。见 [Python zipfile](https://docs.python.org/3/library/zipfile.html#zipfile.ZipFile.testzip)。
+
 ## 跨域联合
 
 - [[re-binary-core]]：本技能是其工具链扩展环节（网关工作流第 5 步反编译之后的可选工程化动作）
