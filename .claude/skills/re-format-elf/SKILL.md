@@ -112,7 +112,7 @@ capabilities: [elf-parser]
 ## 常见坑与陷阱
 
 - **init_array 藏初始化/反调试**：比 main 更早执行，只看 main 会漏掉预置逻辑
-- **查直接依赖不用 `ldd` 跑未知 ELF**：`readelf -d sample` 查看 `NEEDED`、`RPATH`、`RUNPATH`。`NEEDED` 只列直接依赖名，不能据此确定传递依赖或现场实际加载的文件；核对实际加载需对照已有进程映射或转储。见 [ldd 安全说明](https://man7.org/linux/man-pages/man1/ldd.1.html#SECURITY)。
+- **查直接依赖不用 `ldd` 跑未知 ELF**：`readelf -d sample` 查看 `NEEDED`、`RPATH`、`RUNPATH`。`NEEDED` 只列直接依赖名，不能据此确定传递依赖或现场实际加载的文件；核对实际加载需对照已有进程映射或转储。 间接库找不到时，按[库搜索路径](references/library-search.md)检查声明依赖的对象。见 [ldd 安全说明](https://man7.org/linux/man-pages/man1/ldd.1.html#SECURITY)。
 - **节表缺失时按动态段复核符号**：动态链接的 ELF 若无节头，`readelf -s` 没输出不代表没有动态符号。先用 `readelf -l -d` 找 `PT_DYNAMIC` 及动态表，再试 `readelf -sD`；该模式走动态哈希表，可能不列未参与哈希的未定义导入；没有结果时记录解析限制。见 [GNU readelf](https://sourceware.org/binutils/docs/binutils/readelf.html)。
 - **只读 DWARF 时固定解析范围**：GNU `DEBUGINFOD_URLS= readelf -wi -wN sample` 关闭外置调试链接跟随，并清空 debuginfod 查询地址。默认行为可因构建而不同；无调试节时明确报告文件内没找到，不混用系统目录中的符号。见 [GNU readelf](https://sourceware.org/binutils/docs/binutils/readelf.html)。
 - **外置符号包不要只比文件名**：先用 `readelf -n` 比对现场 ELF 与符号文件的 Build ID；没有 ID 时检查随文件发布的 `.gnu_debuglink` 及其 CRC。符号匹配不上就保留原地址和模块偏移，不用其他构建硬套函数名或源码行。见 [GDB：Separate Debug Files](https://www.sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html)。

@@ -95,7 +95,7 @@ Dynamic section at offset 0x27a58 contains 26 entries:
  0x000000000000001e (FLAGS)              BIND_NOW
 ```
 
-对照要点：NEEDED 给依赖链（libc.so.6 等）；STRTAB/SYMTAB/SYMENT(24) 定位动态符号表；GNU_HASH 是新式符号查找；FLAGS=BIND_NOW 说明无惰性绑定。
+对照要点：NEEDED 只列此对象的直接依赖（如 libc.so.6）；传递依赖要逐个查库；STRTAB/SYMTAB/SYMENT(24) 定位动态符号表；GNU_HASH 是新式符号查找；FLAGS=BIND_NOW 说明无惰性绑定。
 
 ## 2. Python struct 解析 ehdr（最小可运行）
 
