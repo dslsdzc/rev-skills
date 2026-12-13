@@ -65,7 +65,7 @@ capabilities: [decompilation]
    ```sh
    readelf -s sample | grep _ZTV | head
    ```
-   - `_ZTV<类名>` 指向 vtable 起点（虚函数指针数组）；vtable 前缀两槽位（32 位 8 字节 / 64 位 16 字节）：offset to top + typeinfo 指针（Itanium ABI）
+   - Itanium ABI 下，`_ZTV<类名>` 标记虚表对象，不等于写入对象 vptr 的 address point。以实际写入的位置为基准，在其前方核对 offset-to-top 和 typeinfo；部分表还有更靠前的 vcall/vbase 项。见[对象布局复核](references/object-layout.md)。
    - 定位 vtable 后：每个槽位的函数地址 → 调用点反推虚方法名（结合步骤 2 的继承图）
    - 虚调用（`call *reg`）无法静态定名 → 用调用点上下文（参数/返回值使用）缩小候选
 
@@ -75,7 +75,7 @@ capabilities: [decompilation]
    llvm-readobj --coff-unwind-info sample.exe            # PE：.pdata/.xdata（或 objdump -h / pefile）
    ```
    - PE：`.pdata` 的 RUNTIME_FUNCTION（Begin/End/UnwindInfo）→ `.xdata` 展开数据 → 异常处理器（__CxxFrameHandler3）
-   - ELF：`.eh_frame` 的 FDE/CIE → 展开规则与 LSDA（.gcc_except_table）→ 异常处理函数
+   - ELF：`.eh_frame` 的 FDE/CIE 提供展开规则；有对应 LSDA 时再查清理或处理路径。只有展开信息不能证明存在 catch。
    - 用途：恢复被异常路径打断的控制流、定位析构/清理逻辑（catch 块）
 
 5. **模板/lambda 识别**：
@@ -89,6 +89,8 @@ capabilities: [decompilation]
    ```
    - MSVC: `undname` 或在线等价工具
    - 解码结果写入符号表（供 [[re-ghidra]] / [[re-ida]] 重命名）
+
+复核参数、隐藏返回地址或目标平台差异时，按[调用约定复核](references/calling-conventions.md)对照调用者和被调方。
 
 ## 跨域联合
 
