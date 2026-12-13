@@ -4,7 +4,7 @@
 
 [中文](README.md)
 
-122 reverse engineering skills. [Skill directory](.claude/skills/) · [Verification by domain (Chinese)](docs/evidence-method.md)
+122 reverse engineering skills. [Skill directory](.claude/skills/)
 
 Use only for authorized analysis.
 

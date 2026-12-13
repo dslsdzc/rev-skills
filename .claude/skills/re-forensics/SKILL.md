@@ -36,6 +36,8 @@ capabilities: [memory-forensics, threat-intel, mobile-forensics]
 - 用同一请求 ID 对齐各端记录，用多组对应事件估计时钟偏差。保留原始时区，区分事件时间与采集时间；校正后的时间误差区间重叠时，不判断先后。
 - 查不到已知事件时，按源日志 → 采集端 → 索引 → 查询过滤逐段定位。两个界面若共用一个索引，只算一个证据来源。
 
+- 有分布式追踪时，用 `TraceId` 聚合同一请求，用 `TraceId` 加 `SpanId` 区分请求内的操作。多个服务的日志属于同一个 trace，并不表示它们记录了同一件事；估计时钟偏差时只选能确认对应的事件。只有 `ObservedTimestamp` 时，可以按它查采集窗口，但要标成观察时间，不能拿来算请求耗时。
+
 [日志字段](https://opentelemetry.io/docs/specs/otel/logs/data-model/) · [时区与偏移](https://datatracker.ietf.org/doc/html/rfc9557)
 
 ## 容器镜像取证

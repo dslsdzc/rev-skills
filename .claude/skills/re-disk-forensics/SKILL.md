@@ -79,6 +79,8 @@ capabilities: [disk-forensics]
 
 分析快照时，保留同一时点的数据库主文件和所需事务日志，或使用数据库提供的一致性备份。在副本上查一条已知提交的记录，复核快照是否包含预期状态。SQLite 只拿到主文件也可能正常打开，但尚未写回主文件的已提交记录可能仍在 WAL；缺 WAL 时，不能用查不到某行来判定它已被删除。见 [SQLite WAL](https://sqlite.org/wal.html)。
 
+- **活库与快照验收**：能访问活库时，用 [SQLite Online Backup API](https://sqlite.org/backup.html) 生成一致快照；不要分别从仍在写入的目录复制主库与 WAL。若要保留原始 WAL 帧，仍需用同一文件系统快照保留主库与 WAL；逻辑备份不保留原始 WAL。对副本运行 `PRAGMA integrity_check;` 检查结构，有外键时再跑 `PRAGMA foreign_key_check;`；结构通过也不能替代上面的已知记录检查。见 [SQLite PRAGMA](https://sqlite.org/pragma.html#pragma_integrity_check)。
+
 - **SQLite 结构**：页头（page header 字段）、btree 页（interior/leaf 类型）、记录格式（varint 长度编码 / 类型码）、溢出页（大字段跨页）
 - **WAL 恢复**：WAL 文件帧解析（未 checkpoint 的事务）、checkpoint 边界判定（恢复点）
 - **取证应用**：浏览器/App 数据库——删除记录恢复（freelist 页残留）、未提交事务提取（WAL 内）

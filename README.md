@@ -4,7 +4,7 @@
 
 [English](README_EN.md)
 
-122 个逆向工程技能。[技能目录](.claude/skills/) · [按领域复核](docs/evidence-method.md)
+122 个逆向工程技能。[技能目录](.claude/skills/)
 
 仅用于已获授权的分析。
 

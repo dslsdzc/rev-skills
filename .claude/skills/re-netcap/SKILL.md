@@ -89,6 +89,8 @@ capabilities: [network-capture]
 
    - **用已有抓包文件判断有无流量前**：先清除显示过滤，核对采集接口、时间范围和可用的丢包统计。捕获长度小于原始长度说明该帧在记录中被截断；上层消息缺段时只报告抓到的部分，不能据此认定对端没收到。见 [Wireshark 抓包指南](https://www.wireshark.org/docs/wsug_html/) 和[捕获长度](https://wiki.wireshark.org/snaplen)。
 
+   - **多接口 pcapng**：用文件段（Section）和接口编号一起匹配接口描述与统计，不能跨段合并同编号接口。缺接口统计或没有丢包计数字段时记「未知」，不要填零；时序对齐前也要核对各接口的时间戳分辨率和偏移。见 [pcapng 格式草案](https://datatracker.ietf.org/doc/html/draft-ietf-opsawg-pcapng-06)。
+
 4. **HTTPS 解密准备（mitmproxy CA）**：
    ```sh
    mitmproxy -p 8080 --mode transparent        # 透明模式（配合步骤 5 的 nat REDIRECT 引流）
