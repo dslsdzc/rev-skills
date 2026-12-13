@@ -14,10 +14,13 @@
 # 在封存目录之外创建工作副本；文件名仅为示例。
 cp sealed/evidence.dd evidence.dd
 # 清单中的参考值必须来自可信采集或交接记录，不是现场用待验证副本算出来的。
-sha256sum --check trusted.sha256
+sha256sum --check --strict trusted.sha256
 ```
 
 清单须包含工作副本相对于当前目录的路径。分析前后用同一份清单复核；若校验失败，先保留两者和日志，不覆盖原件或改参考摘要。上述 GNU 命令与镜像容器自身的验证是两件事。
+
+- **整批交接校验**：先审可信清单中的路径和应交付文件数，确认都在工作目录内再校验。`--strict` 让 GNU 校验器在遇到格式错误时返回失败；不要用 `--ignore-missing` 掩盖漏交，也不要把少数文件通过当作清单覆盖齐全。见 [GNU 校验选项](https://www.gnu.org/software/coreutils/manual/html_node/cksum-common-options.html)。
+- **稀疏镜像大小**：GNU `stat -c '%s %b %B' evidence.dd` 分别给逻辑字节数、已分配块数、块单位；稀疏副本占用空间可变，孔洞读取为零。对照的是逻辑长度与逻辑字节流摘要；若采集报告另标未读范围，摘要相同也不能证明那些零来自源盘。见 [GNU stat](https://www.gnu.org/software/coreutils/manual/html_node/stat-invocation.html)。
 
 ## 用逻辑扇区大小换算偏移
 

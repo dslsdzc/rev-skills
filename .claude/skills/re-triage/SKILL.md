@@ -35,7 +35,7 @@ capabilities: [triage]
 ### strings —— 关键字符串提取
 
 - Linux: binutils 自带（`apt install binutils` / `dnf install binutils` / `pacman -S binutils`）
-- macOS: `brew install binutils`（命令带 `g-` 前缀，如 `gstrings`）或 `llvm-objdump --strings`
+- macOS: `brew install binutils`（命令带 `g-` 前缀，如 `gstrings`）或 LLVM 的 `llvm-strings`（[命令说明](https://llvm.org/docs/CommandGuide/llvm-strings.html)）
 - Windows: Sysinternals `strings64.exe`（choco: `choco install sysinternals`），或 WSL 内 Linux 版
 - 验证: `strings --version`（Linux）/ `gstrings --version`（macOS brew）
 
@@ -56,17 +56,22 @@ capabilities: [triage]
 ### ent / python —— 熵计算
 
 - `ent`: `apt install ent`（Debian/Ubuntu）；dnf/pacman 无官方包 → 用 python 方案
-- python（跨平台兜底，推荐）: `pip install --user` 无需依赖，直接写脚本或一行命令：
+- python（跨平台兜底，推荐）: 仅用标准库，无需 pip：
   ```sh
   python3 - <<'EOF'
   import math, collections
-  data = open('sample.bin', 'rb').read()
-  c = collections.Counter(data); n = len(data)
+  c = collections.Counter()
+  with open('sample.bin', 'rb') as src:
+      for chunk in iter(lambda: src.read(1024 * 1024), b''):
+          c.update(chunk)
+  n = sum(c.values())
+  if not n:
+      raise SystemExit("empty file: entropy unavailable")
   e = -sum((v/n) * math.log2(v/n) for v in c.values())
-  print(f"entropy={e:.3f} bits/byte ({len(data)} bytes)")
+  print(f"entropy={e:.3f} bits/byte ({n} bytes)")
   EOF
   ```
-- 验证: 对 `/dev/zero` 输出熵 ≈ 0.000，对随机文件 ≈ 7.9+
+- 验证：用等长、有限的全零文件和足够大的随机文件；前者为 0，后者接近 8 bits/byte。别把无限输出的 `/dev/zero` 直接交给全文件读取。
 
 ## 操作步骤
 
@@ -82,20 +87,23 @@ capabilities: [triage]
    ```
    ELF 类可加 `readelf -h sample.bin` 看 Machine 字段。
 
+   - **识别结果冲突**：记录 `file --version` 的版本与 magic 数据库。GNU/Linux 常见的 libmagic `file -k` 会继续列匹配；多条结果只记作候选，分别核对头声明的偏移、长度及实际文件边界。不要以扩展名或首条 magic 覆盖其他证据。见 [file 手册](https://github.com/file/file/blob/master/doc/file.man)。
+
 2. **哈希存证（先做再动文件）**：
    ```sh
    sha256sum sample.bin > sample.sha256
-   md5sum sample.bin
+   md5sum sample.bin                # 仅需要对照旧索引时用 MD5
    ```
    输出保存为 `sample.sha256`，写入分析笔记。之后对文件的任何修改（patch/脱壳产物）都要能与原始哈希对照。
    - **带壳样本：脱壳前记五件套基线**——确认带壳（转 [[re-anti-analysis]]）后、动手脱壳前，除 SHA256 外记录：**PE timestamp**（TimeDateStamp）、**EP RVA**（AddressOfEntryPoint）、**section hash**（各节 VirtualSize 与数据 hash）、**import table**（DLL 名 + 导入 API 清单，`objdump -p` / pefile 导出）。脱壳前后对照这份基线，是判断"是否达到可分析状态"的依据（[[re-unpack-simple]] / [[re-unpack-advanced]]）。
 
 3. **strings 提取关键串**：
    ```sh
-   strings -n 6 sample.bin | head -100
+   strings -a -t x -n 6 sample.bin | head -100   # GNU strings；十六进制文件偏移
    ```
    - 找：可读文件名/URL/路径、`flag`/`key`/`secret`、错误消息（泄露内部函数名）、Go/Rust 运行时特征（`runtime.main`、`_ZN...`）
-   - 中文环境：默认 `strings` 只取 ASCII；UTF-16 串用 `strings -e l sample.bin`（little-endian 16 位）；GBK 中文串先 `xxd sample.bin | head` 目测编码再决定
+   - **扫描范围和地址**：GNU `strings -a` 显式扫全文件，避免默认策略随构建变化；`-t x` 为十六进制文件偏移，不是加载地址。`head` 是预览，未出现不能据此断言文件没有该串。见 [GNU strings](https://sourceware.org/binutils/docs/binutils/strings.html)。
+   - **宽字符与 GBK**：GNU `strings -e l`、`-e b` 可分别筛 16 位小端、大端字符序列，不能保证找全中文。`-e S` 只改变单字节扫描范围，并不解码 GBK。用原偏移截取一小段，在可疑字段的编码下解码核对，保留原字节。
    - 输出巨大时先 `-n 6` 过滤短串，再配合 `grep -iE 'http|flag|key|secret|dll|\.so'`
 
 4. **熵评估**：
@@ -106,7 +114,7 @@ capabilities: [triage]
    - 熵 > 7.0 bits/byte：可疑加壳/加密/压缩 → 下一步按 [[re-anti-analysis]] 路径处理
    - 熵 4.5-7.0：混合内容，正常可执行文件常见区间，继续
    - 熵 < 4.5：多为明文数据/未压缩代码
-   - 分节评估更准：用 `objdump -h` 或 pefile 按节算熵（壳的特征是某些节熵极高）
+   - **分节或分窗比较**：用 `objdump -h` 或 pefile 定位文件中的实存数据，记录偏移、长度与取样窗口；空片段无结果。样本只有 n 个字节时，观测熵上限是 `log2(min(n, 256))`，短段不能套用大文件阈值；高熵本身不能区分压缩、加密或其他近均匀数据。
 
 5. **安全特性与编译器识别**：
    ```sh

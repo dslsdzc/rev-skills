@@ -94,6 +94,8 @@ macOS 的 SIP/TCC 限制 attach 和调试，不影响静态解析。见 [[re-ana
    ```
    nlist_64 每条 16 字节：n_strx（字符串表偏移）+ n_type（N_EXT/N_SECT 等）+ n_sect + n_desc + n_value。stripped 后 `.symtab` 消失，只剩 LC_DYLD_INFO 的导出 trie 与动态绑定信息——恢复思路同 ELF（[[re-imports]] 签名匹配 + 字符串交叉引用）。
 
+   - **`otool -L` 的 install name 不是现场路径**：`@loader_path` 相对引用它的 Mach-O，`@executable_path` 相对主程序，`@rpath` 要结合加载链上的 run-path 候选。先用 `otool -l` 核对对应架构的 `LC_RPATH`，实际加载结果对照已有进程映射；单凭静态条目不报告命中路径。见 [Apple：Run-Path Dependent Libraries](https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/100-Articles/RunpathDependentLibraries.html)。
+
 8. **代码签名检查**：
    ```sh
    codesign -dv sample 2>&1          # 签名类型（adhoc / Apple Development / not signed）

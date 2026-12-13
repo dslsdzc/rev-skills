@@ -59,7 +59,7 @@ Windows 目标：静态分析可免沙箱，动态执行必须进沙箱。平台
              hex(s.SizeOfRawData), "chars:", hex(s.Characteristics))
    print("RVA->offset:", hex(pe.get_offset_from_rva(0x1000)))   # RVA 转文件偏移
    ```
-   记住: 节内存中的 VirtualAddress 是 RVA，需加 ImageBase 才是 VA；文件偏移由 PointerToRawData 给出。
+   节的 VirtualAddress 是 RVA，加 ImageBase 才是 VA。只有节内偏移落在 `SizeOfRawData` 且实际文件可读范围内，才用 `PointerToRawData + 节内偏移` 读文件；映射后补零的尾部在文件里没有对应字节，文件对齐填充也不等于有效数据。见 [微软 PE 格式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)。
 
 3. **导入表（IAT 大小异常 = 壳特征）**：
    ```sh
@@ -177,6 +177,7 @@ Windows 目标：静态分析可免沙箱，动态执行必须进沙箱。平台
 - **别用 ELF 思维套 PE**：现象——分析 PE 时找 `.interp`/PT_INTERP、期待 `__libc_start_main` 启动路径、按 RTLD_NOW 语义理解加载；原因——两格式动态链接机制根本不同（PE 无 .interp，启动不经过 __libc_start_main）；对策——PE 启动链只认：系统加载器 → TLS 回调 → 入口点（AddressOfEntryPoint）；导入看 IAT，没有 GOT/PLT 概念
 - **PE 代码节内嵌数据 → 线性反汇编误判**：现象——反编译出现大片伪代码或把跳转表当函数；原因——PE 编译器常把跳转表等数据内联进代码节（ELF 则放 `.rodata`），线性反汇编约 1% 误差，函数边界误判率 20%+（尾调用/非标准序言/内联）；对策——反编译结果交叉验证，用工具的数据标注（IDA/ghidra 手工标记数据区）修正，别全信自动函数列表
 
+- **读数据目录先核对实际长度**：先认 Optional Header 的 Magic，再同时查 `SizeOfOptionalHeader`、`NumberOfRvaAndSizes` 与实际文件长度。某项不在这三者允许的范围内时，应报缺失或截断，不能按固定 16 项补读；证书目录偏移仍按文件偏移处理。
 - **数据目录偏移别凭记忆**：PE32+ optional header 的数据目录数组从 `oh + 112` 起（+96 是 SizeOfHeapCommit）——实测 PE32+ 标准布局（24 标准 + 80 Windows 特有（含 8 字节 ImageBase）+ LoaderFlags/NumberOfRvaAndSizes 8 = 112）；写 96 会读到 HeapCommit 的垃圾值
 - **TLS 目录 4 个地址字段是 VA 不是 RVA**（StartAddressOfRawData/EndAddressOfRawData/AddressOfIndex/AddressOfCallBacks）——与多数数据目录条目不同，换算 RVA 前必须先减 ImageBase
 - **RVA→文件偏移判定用 raw_size 而非 vsize**：文件内只有 raw_size 字节存在，vsize 可能更大（BSS 类）；用 vsize 判定会越界读

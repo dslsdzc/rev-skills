@@ -98,6 +98,11 @@ capabilities: [plugin-development]
 
 - **插件 ZIP 能列目录不等于能读内容**：对可信来源的归档，可用 Python `ZipFile.testzip()` 逐成员检查头和 CRC；再核对宿主所需入口是否在正确层级。CRC 通过不证明来源可信，也不等于宿主兼容。未知归档先限制成员数和解压总量，不直接解包。见 [Python zipfile](https://docs.python.org/3/library/zipfile.html#zipfile.ZipFile.testzip)。
 
+- **npm 标签会移动**：`npm view <包名> dist-tags --json` 查标签指向；复测、报告和对比归档用已解析出的精确版本加摘要。数字最大版本不保证是 `latest`。见 [npm dist-tag](https://docs.npmjs.com/cli/dist-tag/)。
+- **打包预览不是发布物**：用 `npm pack --dry-run --ignore-scripts --json` 看当前工作树的入包清单，`--ignore-scripts` 显式关生命周期脚本。若正式包由脚本生成文件，再从可信构建产物核对；不要用脚本停用时的清单给正式包下结论。见 [npm pack](https://docs.npmjs.com/cli/pack/)。
+- **Git 源码归档少文件或内容不同**：用提交号重跑 `git archive`，核对该提交的 `.gitattributes`；`export-ignore` 会排除文件，`export-subst` 会按提交展开占位符。比较 Git 树与归档时先排除这些规则。见 [git archive](https://git-scm.com/docs/git-archive)。
+- **tar 包兼容与验收**：Python 3.14 起 `tarfile` 默认用 `data` 提取过滤器；旧环境检查是否有 `tarfile.data_filter`，可用时显式选 `filter="data"`。未知包优先只列清单；确需提取时仍在空目录限文件数和总大小，拒绝不需要的链接和特殊文件。过滤器不能代替资源限制。见 [Python tarfile](https://docs.python.org/3/library/tarfile.html#extraction-filters)。
+
 ## 跨域联合
 
 - [[re-binary-core]]：本技能是其工具链扩展环节（网关工作流第 5 步反编译之后的可选工程化动作）

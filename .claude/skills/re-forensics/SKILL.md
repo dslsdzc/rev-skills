@@ -40,6 +40,11 @@ capabilities: [memory-forensics, threat-intel, mobile-forensics]
 
 - **journald 重启后不要直接接单调时间**：保留原 journal 文件，离线用 `journalctl --file=<副本> -o export` 导出字段。同机同一 `_BOOT_ID` 内可用 `__MONOTONIC_TIMESTAMP` 辅助排序；跨启动或机器单独对齐，不能拿单调值直接相减。墙钟跳变时，同时保留源时间和 `__REALTIME_TIMESTAMP`。见 [systemd 日志字段](https://www.freedesktop.org/software/systemd/man/256/systemd.journal-fields.html)。
 
+- **journal 验证分两层**：对副本跑 `journalctl --file=<副本> --verify` 可查内部一致性；原 journal 启用了 FSS 且持有独立可信的验证密钥时，才用 `--verify-key=` 验证已封印部分的真实性。两项都不能证明日志没有缺失。
+- **估算 journal 缺口**：`--disk-usage` 含活跃与归档文件，`--vacuum-size` 只处理归档，不能从当前用量倒推历史覆盖。优先清点现存文件、boot ID 与时间窗，证据机不执行清理。见 [journalctl](https://www.freedesktop.org/software/systemd/man/latest/journalctl.html)。
+- **NGINX 多次尝试别压成一个数**：把 `$upstream_addr`、`$upstream_status`、`$upstream_response_time` 按同一组序列对齐。逗号可分隔同组尝试，组间也可能用冒号；不能按每个冒号硬切地址，因为端口和 IPv6 自带冒号。保留原串。
+- **NGINX 延迟字段不是同一个时钟区间**：`$request_time` 从读取首批客户端字节算整个请求处理时间；`$upstream_header_time`、`$upstream_response_time` 衡量上游响应阶段。遇到重试或慢客户端，不能用两个字段直接相减就定为后端耗时。见 [日志变量](https://nginx.org/en/docs/http/ngx_http_log_module.html)和[上游变量](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#variables)。
+
 [日志字段](https://opentelemetry.io/docs/specs/otel/logs/data-model/) · [时区与偏移](https://datatracker.ietf.org/doc/html/rfc9557)
 
 ## 容器镜像取证
