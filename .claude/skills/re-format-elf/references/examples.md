@@ -55,7 +55,7 @@ Program Headers:
                  0x00000000000012f0 0x00000000000012f0  R      0x1
 ```
 
-对照要点：4 个 PT_LOAD 按 R / R E / R / RW 权限分段（页对齐 0x1000）；最后一个 LOAD 的 `FileSiz 0x1550 < MemSiz 0x2868`——差值即 .bss 零填充区；GNU_STACK 无 X = NX；GNU_RELRO 存在 + 后面 `readelf -d` 的 BIND_NOW = 全 RELRO（GOT 只读）。
+对照要点：4 个 PT_LOAD 按 R / R E / R / RW 权限分段（此样例的 `p_align=0x1000`，不代表系统页大小）；最后一个 LOAD 的 `FileSiz 0x1550 < MemSiz 0x2868`，加载器将段内偏移 `[0x1550, 0x2868)` 填零。要确认其中哪些字节属于 `.bss`，另查节表；没有节表仍可从段头确定填零范围；GNU_STACK 无 X = NX；GNU_RELRO 存在 + 后面 `readelf -d` 的 BIND_NOW = 全 RELRO（GOT 只读）。
 
 ### `readelf -S /bin/ls`（节头，节选）
 

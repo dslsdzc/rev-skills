@@ -45,13 +45,13 @@ ELF 文件 = ELF 头（ehdr）+ 程序头表（phdr，供加载器）+ 节区（
 | 0x00 | p_type | u32 | 1=PT_LOAD 2=PT_DYNAMIC 3=PT_INTERP 4=PT_NOTE 6=PT_PHDR 7=PT_TLS；GNU 私有：0x6474e550=GNU_EH_FRAME 0x6474e551=GNU_STACK 0x6474e552=GNU_RELRO |
 | 0x04 | p_flags | u32 | 1=PF_X 2=PF_W 4=PF_R |
 | 0x08 | p_offset | u64 | 段在文件中的偏移 |
-| 0x10 | p_vaddr | u64 | 段装载虚拟地址（DYN 为相对基址偏移） |
+| 0x10 | p_vaddr | u64 | 段的链接虚拟地址（运行地址另加 load bias） |
 | 0x18 | p_paddr | u64 | 物理地址（多数平台忽略） |
-| 0x20 | p_filesz | u64 | 文件内大小（readelf 要求 ≤ memsz） |
-| 0x28 | p_memsz | u64 | 内存大小（> filesz 部分为零填充，如 .bss） |
-| 0x30 | p_align | u64 | 对齐（页 0x1000；p_vaddr≡p_offset mod align） |
+| 0x20 | p_filesz | u64 | 文件内大小（PT_LOAD 要求 `p_filesz <= p_memsz`） |
+| 0x28 | p_memsz | u64 | 内存大小（PT_LOAD 超过文件大小的尾部由加载器填零，不占对应文件字节） |
+| 0x30 | p_align | u64 | 段对齐；0 或 1 表示无额外对齐要求，其余应为 2 的幂且 `p_vaddr ≡ p_offset (mod p_align)`。它不是运行系统的页大小 |
 
-32 位顺序不同：p_type、p_offset、p_vaddr、p_paddr、p_filesz、p_memsz、p_flags、p_align（p_flags 在第 7 个而不是第 2 个）。
+32 位顺序不同：p_type、p_offset、p_vaddr、p_paddr、p_filesz、p_memsz、p_flags、p_align（p_flags 在第 7 个而不是第 2 个）。字段约束见 [ELF gABI：Program Header](https://gabi.xinuos.com/elf/07-pheader.html)。
 
 - PT_LOAD：定义需要装载进进程内存映像的 loadable segment（按 p_filesz/p_memsz 建立常规文件→内存映射）；可执行文件至少 1 个，通常 2-4 个（R、R X、R W）。**不要表述成"唯一被映射的段类型"**——PT_PHDR 在存在时同时描述程序头表在文件与内存映像中的位置，PT_TLS 等也具运行时内存语义
 - PT_DYNAMIC：指向 .dynamic 段（DT_* 标签数组），动态链接入口
