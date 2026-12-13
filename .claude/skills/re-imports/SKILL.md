@@ -67,7 +67,7 @@ capabilities: [pe-parser, elf-parser]
 
 2. **按导入特征匹配库/编译器（FLIRT 思路）**：
    - FLIRT 签名: IDA `File > Load file > FLIRT signature file...`（自带 sig 目录）自动标注库函数；Ghidra 用 ghidra_flirt 插件（工具准备）
-   - libc 版本指纹: `readelf -s sample | grep -c ''` 配合 `strings sample | grep -E 'GLIBC_[0-9.]+'`（GLIBC 符号版本号）；`strings libc.so.6 | grep -m1 version` 对运行库侧
+   - libc 版本需求：用 `readelf --dyn-syms -W sample` 和 `readelf -VW sample` 确认导入及对应版本；对候选 libc 查版本定义和实际导出。字符串命中只作线索，不能确定 glibc 版本。见 [ELF 符号版本核对](references/elf-symbol-versions.md)。
    - 语言指纹: Go（`runtime.main` / `go1.2x` 串）、Rust（`_ZN`/`__rust_*`）、C++（`_Z` mangled）、Delphi（`@System@`）、.NET（mscoree + metadata）
    - Rich Header（PE）交叉验证编译器版本，见 [[re-format-pe]]
 
