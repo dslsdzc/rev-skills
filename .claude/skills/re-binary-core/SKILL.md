@@ -94,7 +94,7 @@ capabilities: [decompilation, debugging, memory-dump, elf-parser, pe-parser, mac
 
 函数身份、签名、结构字段或脚本调用图存在分歧时，先按[代码逆向证据](references/code-evidence.md)逐项复核，再批量写入符号或类型。 掩码和移位对应哪些字段，见[位字段复核](references/bit-fields.md)。
 
-如果源码、反编译和回溯给出的函数数目不一致，先按[优化后二进制复核](references/optimized-code.md)区分真实机器帧、逻辑调用与链接结果。 对照两个构建中的同一段逻辑时，看[跨构建函数比对](references/build-comparison.md)。
+如果源码、反编译和回溯给出的函数数目不一致，先按[优化后二进制复核](references/optimized-code.md)区分真实机器帧、逻辑调用与链接结果。 地址对应多行或行号不可靠时，看[源码行复核](references/source-lines.md)。 对照两个构建中的同一段逻辑时，看[跨构建函数比对](references/build-comparison.md)。
 
 ### 知识获取
 
