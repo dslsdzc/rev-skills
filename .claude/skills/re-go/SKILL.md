@@ -20,7 +20,7 @@ capabilities: [lang-runtime-analysis]
 
 ### Go 工具链（go version / go tool buildid / go version -m）
 
-- Debian/Ubuntu: `apt install golang-go`（官方包；Debian 版可能滞后——`go version -m` 的 buildinfo 指纹需 Go 1.18+，工具太旧可用官方 tarball）
+- Debian/Ubuntu: `apt install golang-go`（发行版包可能滞后；不识别产物时用较新的官方工具链交叉核对）
 - Fedora: `dnf install golang`；Arch: `pacman -S go`
 - macOS: `brew install go`；Windows: `choco install golang` 或官方安装器
 - 验证: `go version`；`go tool buildid sample` 能输出 build ID（非 Go 程序会报错）
@@ -73,8 +73,8 @@ capabilities: [lang-runtime-analysis]
 
 2. **Go 版本指纹**：
    ```sh
-   go tool buildid sample                # build ID（go build 唯一标识，一直可用）
-   go version -m sample                  # Go 1.18+：Go 版本 + module 路径 + 依赖列表
+   go tool buildid sample                # 读取已有 Go Build ID，可能为空
+   go version -m sample                  # Go 工具链版本及可用的模块信息
    strings sample | grep -E '^go1\.[0-9]+'   # 旧版兜底：runtime.buildVersion
    ```
    - 版本决定 pclntab 布局与 GoReSym/redress 的解析方式；无 buildinfo → 坑 5
@@ -112,6 +112,8 @@ capabilities: [lang-runtime-analysis]
    - buildinfo 手工解析：`.go.buildinfo` 内嵌 `\xff Go buildinf:`（14 字节）+ ptrSize(1) + 字节序标记(1)，16 字节对齐；`go version -m` 失效时按此魔数提取版本与 module 信息（与 go tool 同源，解码失败才是真没有）
    - 平台差异：Windows Go 产物是 PE 但节名与符号体系相同（`.gopclntab`/`.go.buildinfo` 都在），nm/GoReSym/redress 在 Linux 上可直接分析 PE Go 样本；入口桩符号随平台（Linux `_rt0_amd64_linux`、Windows `_rt0_amd64_windows`、macOS `_rt0_amd64_darwin`），都只是跳到 runtime.main
 
+核对版本、目标平台或发布来源：[构建产物复核](references/build-artifacts.md)。
+
 ## 跨域联合
 
 - [[re-binary-core]]：本技能由 core 网关引用——初勘 [[re-triage]]、格式 [[re-format-elf]]/[[re-format-pe]]、反编译底座 [[re-ghidra]]/[[re-ida]]、库指纹 [[re-imports]]
@@ -126,7 +128,7 @@ capabilities: [lang-runtime-analysis]
 - **二进制巨大，runtime 占大头**：现象——Ghidra 导入几万函数、自动分析卡顿、`runtime.*` 淹没目标；原因——Go 静态链接 runtime（调度/GC/内存管理）+ 每函数 morestack 栈检查，通常占 1-2MB+；对策——符号恢复后先过滤：`nm | grep ' main\.'`、GoReSym JSON `grep '^main\.'` 缩小到用户代码；Ghidra 只对目标函数按需反编译；遵循 platform-tips「静态优先（大型样本）」——先静态定位、动态按需补充
 - **goroutine 入口识别**：现象——反编译看不到线性主流程，只见 `runtime.gopark`/`schedule` 调度调用；原因——用户代码以多个 goroutine 并发（`go` 关键字/`runtime.newproc` 派生），无单一主路径，执行顺序由调度器决定；对策——在 `runtime.newproc` 调用点读 funcval 参数得入口地址；入口返回后走 `runtime.goexit`；动态用 dlv（沙箱内）`goroutines` 列出并看各 goroutine 栈
 - **逃逸分析影响栈布局**：现象——源码里的局部变量不在栈上，变成 `runtime.newobject` + 堆指针；原因——Go 编译器逃逸分析把逃逸对象移到堆（GC 管理），栈帧不含预期局部变量；对策——别按 C 风格从栈帧找局部变量；跟踪 newobject 返回的堆指针与类型（GoReSym `-t`/redress `types` 恢复类型结构），对象字段按恢复的类型布局读取
-- **buildinfo 版本指纹有门槛**：现象——`go version -m` 报错或无输出，无法确定 Go 版本；原因——buildinfo（`.go.buildinfo`）自 Go 1.18 才默认嵌入，旧版或被裁剪的二进制没有；对策——`go tool buildid` 一直可用（拿 build ID）；旧版看 `strings | grep '^go1\.'` 的 `runtime.buildVersion`；`redress info` 也能按 pclntab 布局推断编译器版本
+- **build info 不完整**：`go version -m` 在 Go 1.18 前已存在，1.18 扩充了构建和版本控制信息。不同构建模式与产物可能不含完整元数据；Build ID 缺失也不否定 Go 来源。无可靠头信息时将字符串和 pclntab 布局仅作旁证。见 [Go 1.16 命令源码](https://github.com/golang/go/blob/go1.16.15/src/cmd/go/internal/version/version.go)及 [Go 1.18 发布说明](https://go.dev/doc/go1.18)。
 - **自定义结构序列化数据（gob）**：现象——程序数据段是"字节流"但反编译显示用 `encoding/gob` 解码；原因——作者用 gob 编码自定义结构（配置/VM 程序/内嵌对象），`LoadProgram` 类函数里 `gob.NewDecoder` + `Decode` 就是入口；对策——从反编译重建结构体（字段名/字段数从 gob 流里的类型定义提取），**用 Go 生成同结构样本对比字节**（逐字节比对类型定义段，字段名/类型/数量一目了然），字段名损坏（材料/编码导致缺字节）时 gob 按字段号越界报错，可改本地 gob 源码做宽松解码（跳过字段号检查）逼近数据
 - **LD_PRELOAD 对纯 Go syscall 路径通常无效**：现象——hook libc 函数（execve/openat）拦截不到 Go 程序的调用；原因——纯 Go（`CGO_ENABLED=0`）产物直接 syscall、不经过 libc 符号，无 `PT_INTERP` 也无 dynamic section，`LD_PRELOAD` 无从 interpose；对策——先判定产物形态：`readelf -l/-d/-Ws`、`ldd` 看 `PT_INTERP`、`DT_NEEDED` 与 cgo 痕迹——纯 Go 走 strace/eBPF/ptrace（观察真实 syscall 或 hook 更底层），存在 cgo 或动态 ELF 符号时 `LD_PRELOAD` 仍可正常 interpose（如 cgo 产物 `DT_NEEDED libc.so.6`，hook 可命中，见下条「cgo 混合产物」）；另可 hook **子进程**——Go 的 `exec.Command` fork 出的 bash/ls 等 C 程序仍走 libc，可被 `LD_PRELOAD` 拦截
 - **运行时行为重放（伪服务端）**：现象——Go 恶意程序逻辑复杂但需要网络交互（IRC/HTTP 服务端）才能触发；原因——程序是客户端（信标/C2 bot），离线静态分析看不到完整行为；对策——**伪造服务端重放**：DNS hook（getaddrinfo 劫持域名→127.0.0.1）+ 假 IRC/HTTP 服务器（按 pcap 提取的真实交互序列重放），让程序自己跑完逻辑链；注意握手时序（等 bot JOIN 完成再发消息）与消息格式（bot 按名字/频道校验消息）

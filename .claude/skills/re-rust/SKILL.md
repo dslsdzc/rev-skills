@@ -25,18 +25,18 @@ capabilities: [lang-runtime-analysis]
 - macOS: `brew install rust`；Windows: `choco install rust` 或 rustup
 - 验证: `rustc --version && cargo --version`
 
-### rustfilt（Rust 符号 demangle，v0 新式 `_RNv` 必用）
+### rustfilt（Rust 符号解译，支持 v0 与 legacy）
 
 - Debian/Ubuntu: `apt install rustfilt`（官方包）
 - 其他发行版无官方包 → 官方安装: `cargo install rustfilt`
 - 验证: `echo '_ZN3foo3barE' | rustfilt` 输出 `foo::bar`
 
-### c++filt（legacy `_ZN` 可解；v0 不行）
+### c++filt（先查本机是否支持 Rust 格式）
 
 - Linux: binutils 自带（`apt install binutils` / `dnf install binutils` / `pacman -S binutils`）
 - macOS: `brew install binutils`（命令为 `g++filt`）或 `brew install llvm`（`llvm-cxxfilt`）
 - Windows: WSL 内 Linux 版或 MinGW binutils
-- 验证: `c++filt _ZN3foo3barE` 输出 `foo::bar`
+- 验证：legacy 可试 `c++filt _ZN3foo3barE`；GNU 支持 Rust 格式的版本可试 `c++filt -s rust _RNvC3foo3bar`。原样返回时换 rustfilt，不从失败推断语言。
 
 ### Ghidra / IDA（反编译底座，装法见对应技能）
 
@@ -77,7 +77,7 @@ capabilities: [lang-runtime-analysis]
 
 2. **符号解译（demangle）**：
    ```sh
-   nm -C sample | grep main              # 内置 demangle（仅 legacy _ZN 可解）
+   nm -C sample | grep main              # 本机 demangler，支持范围随工具版本变化
    nm sample | rustfilt > symbols.txt    # 全量 demangle（v0/legacy 通吃）
    grep -iE 'main|tokio|serde' symbols.txt
    ```
@@ -104,6 +104,8 @@ capabilities: [lang-runtime-analysis]
    - 网络: `std::net::TcpStream`、`tokio::net::`；日志/配置: `log::`/`tracing::`、`serde_json`
    - strings 中的错误文案/URL/配置串辅助定位目标逻辑
 
+核对自有项目的构建目标、产物路径与符号配置：[构建产物复核](references/build-artifacts.md)。
+
 ## 跨域联合
 
 - [[re-binary-core]]：本技能由 core 网关引用——初勘 [[re-triage]]、反编译底座 [[re-ghidra]]/[[re-ida]]、库指纹 [[re-imports]]
@@ -118,6 +120,6 @@ capabilities: [lang-runtime-analysis]
 - **monomorphization 大量重复代码**：现象——同一逻辑函数出现几十上百份，仅类型不同，函数列表爆炸；原因——泛型按每个类型参数实例化，每实例一份完整代码（体积也暴涨）；对策——demangle 后按泛型名分组统计，选一个代表性实例分析，同组之间 diff 只比对类型相关分支；体积/重复问题用 bloaty（`bloaty -d symbols`）确认；分析时忽略其余实例
 - **panic 路径与正常路径交织**：现象——反编译里每个下标/`unwrap`/断言都带分支与 panic 调用，可读性被淹没；原因——Rust 在越界索引、`unwrap()`、`assert!` 处插入 `panic_bounds_check`/`core::panicking::panic` 检查（release 也保留索引检查），加上 `unreachable!` 死路径；对策——识别并跳过 `core::panicking::`/`std::panicking::`/`panic_impl` 相关调用与异常分支；panic 文案在 strings 里可见，可反向辅助定位调用点
 - **async/await 状态机展开**：现象——一个 async fn 变成结构体 + 巨大 `match` 状态循环，函数名带 `{{closure}}`/`{{opaque}}`，找不到线性流程；原因——async fn 编译为 Future 状态机，每个 await 点是一个状态与保存点，poll 内按状态转移；对策——按状态号（0..N）追踪转移逻辑，重点读 poll 方法；识别 `core::future`/`std::future::poll_with_tls_context` 调用；tokio 程序找 `tokio::runtime` 符号与 `block_on` 定位入口
-- **v0 新式命名 c++filt 解不了**：现象——`c++filt`/`nm -C` 对 `_RNv...` 原样输出，符号仍是乱码；原因——v0 mangling 自 1.37 起可选（`-C symbol-mangling-version=v0`），2025 年底起成为默认（此前 2019-2025 年间绝大多数二进制仍是 legacy `_ZN`，`nm -C` 可解）；对策——统一用 rustfilt（Debian/Ubuntu 官方包 `apt install rustfilt`，其余 `cargo install rustfilt`）批处理 `nm sample | rustfilt`；Ghidra 11+ 内置 demangler 直接自动解
+- **v0 名称原样返回**：旧版或自动识别有时不支持 Rust v0；支持 Rust 格式的 GNU c++filt 可用 `-s rust`。版本不支持时用 `nm sample | rustfilt`，或用支持 v0 的 Ghidra demangler。v0 以 `_R` 开头，不要求每个名字都以 `_RNv` 开头。见 [Rust v0 符号格式](https://doc.rust-lang.org/rustc/symbol-mangling/v0.html)。
 - **panic 策略决定产物形态（unwind vs abort）**：现象——部分产物找不到 `rust_begin_unwind` 符号、`.eh_frame` 很小或缺失，反编译里 `core::panicking` 调用点直接是终止路径，行为分析时程序整体退出；原因——`-C panic=abort`（常见于嵌入式/体积敏感/安全硬化构建）去掉 unwind 表与恢复路径，默认 `panic=unwind` 才保留；对策——用 `readelf -S` 看 `.eh_frame` 存在性 + `nm` 找 `rust_begin_unwind`/`rust_panic` 判定策略；abort 产物里不必找 panic 后的恢复逻辑，panic 即终止；panic 文案（`panicked at`）两种策略都在
 - **no_std 产物无 std 运行时符号**：现象——找不到 `_ZN3std2rt...E`、`__rust_alloc` 也时有时无；原因——no_std（嵌入式/内核）不链接 std，仅 core + 自定义分配器；对策——识别改看 core 特征（`_ZN4core...`）+ `.comment` 版本指纹；入口是 `_start` 而非 `main`，分配器符号（`__rust_alloc` 或自定义 `malloc`）按需确认；这类固件常配 [[re-emulation]] 做无环境模拟
