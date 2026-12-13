@@ -68,7 +68,7 @@ capabilities: [memory-dump]
 3. **导入 Ghidra/IDA 分析（core 复盘）**：
    ```sh
    gdb -q ./target out         # core 复盘: bt / info registers / x/gx $rsp
-   eu-stack -e out | head -30  # 快速栈回溯
+   eu-stack --core=out -e ./target | head -30  # out 是 core；-e 指匹配的可执行文件
    ```
    Ghidra: `File > Import File` 选 core（Ghidra 支持 ELF core 导入），符号/堆栈线索可用。
    - gcore 产物是单进程 ELF core，不是整机物理内存镜像——Volatility 的 `linux.pslist` 等插件只适用于整机镜像（采集方式如 LiME/`dd if=/dev/mem`），gcore 上按 [[re-mem-forensics]] 流程跑会失败；进程级枚举用 gdb/`eu-stack`/ELF core 解析与定向提取即可
@@ -116,6 +116,8 @@ capabilities: [memory-dump]
    ```
    - procdump 产物是进程级 minidump，与 gcore 同级——不是整机镜像，Volatility 不适用（[[re-mem-forensics]] 只吃整机镜像）
    - 分析入口：[[re-windbg]]（minidump 加载）/ [[re-x64dbg]]（`minidump` 命令）
+
+复核已有 Linux 用户态 core 的线程、映射和栈证据时，见[离线崩溃转储复核](references/offline-core.md)。
 
 ## 跨域联合
 
