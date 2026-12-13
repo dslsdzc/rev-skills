@@ -66,7 +66,7 @@ description: >
 triage → route → skill execution → evidence → route（循环）
 ```
 
-调用对应大类网关技能（`[[re-binary-core]]` `[[re-malware]]` `[[re-firmware]]` `[[re-protocol]]` `[[re-mobile]]` `[[re-anti-analysis]]` `[[re-cracking]]` `[[re-vuln]]` `[[re-ctf]]` `[[re-managed]]` `[[re-forensics]]`），网关内部自行选择原子技能。
+调用对应大类网关技能（`[[re-binary-core]]` `[[re-malware]]` `[[re-firmware]]` `[[re-protocol]]` `[[re-mobile]]` `[[re-anti-analysis]]` `[[re-cracking]]` `[[re-vuln]]` `[[re-ctf]]` `[[re-managed]]` `[[re-forensics]]`），网关内部自行选择原子技能。 二进制尚未判明内部表示时，从 [[re-binary-core]] 的通用初判进入；容器中的成员可分到不同入口，不以反编译为前提。
 
 **Route State（循环防护）**：
 - `visited`：已进入技能列表（会话变量 `RE_VISITED`）

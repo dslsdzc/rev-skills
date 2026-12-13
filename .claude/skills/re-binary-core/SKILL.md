@@ -2,7 +2,7 @@
 name: re-binary-core
 type: gateway
 description: >
-  软件逆向核心网关（公共底座）。编排：初勘 → 格式解析 → 反编译 → 调试/跟踪 → 内存。
+  软件逆向核心网关（公共底座）。先判封装、执行表示、地址口径和元数据，再按证据和问题分流；反编译按需。
   子技能：[[re-address-space]] [[re-triage]] [[re-format-pe]] [[re-format-elf]] [[re-format-macho]]
   [[re-imports]] [[re-ghidra]] [[re-ida]] [[re-radare2]] [[re-gdb]] [[re-x64dbg]]
   [[re-lldb]] [[re-tracing]] [[re-memdump]] [[re-windbg]] [[re-binaryninja]]
@@ -15,13 +15,17 @@ capabilities: [decompilation, debugging, memory-dump, elf-parser, pe-parser, mac
 
 # 软件逆向核心
 
-## 完整工作流
+## 通用二进制入口
+
+先确认外层封装、成员边界和代码表示，再核对坐标与运行时证据。按成员分流，源码语言未知也能继续；不先生成伪代码。判据、交接字段和分流表见[通用二进制初判与分流](references/binary-routing.md)。
+
+## 各分支所需工具
 
 1. 环境：探测 + 偏好（若未走 [[re-analyze]] 入口，先补做，读取 `RE_*` 会话变量）
-2. 初勘：[[re-triage]]（能力：`triage`） —— file/hash/熵/strings，确认文件类型与架构
+2. 初勘：[[re-triage]]（能力：`triage`） —— file/hash/熵/strings，核对文件类型和成员范围，只在证据足够时确定架构
 3. 格式解析：按类型走 [[re-format-pe]]（能力：`pe-parser`） / [[re-format-elf]]（能力：`elf-parser`） / [[re-format-macho]]（能力：`macho-parser`）
 4. 导入导出：[[re-imports]]（能力：`pe-parser`、`elf-parser`） —— 库指纹、IAT/符号，识别链接了什么
-5. 反编译：按 `RE_DECOMPILER` 走 [[re-ghidra]]（能力：`decompilation`、`debugging`） / [[re-ida]]（能力：`decompilation`、`debugging`） / [[re-radare2]]（能力：`decompilation`；未装 → 按对应技能「工具准备」安装；默认推荐 Ghidra）
+5. 需要核对具体程序逻辑时才反编译：按 `RE_DECOMPILER` 走 [[re-ghidra]]（能力：`decompilation`、`debugging`） / [[re-ida]]（能力：`decompilation`、`debugging`） / [[re-radare2]]（能力：`decompilation`；未装 → 按对应技能「工具准备」安装；默认推荐 Ghidra）
 6. 动态（按需，默认沙箱）：[[re-gdb]]（能力：`debugging`） / [[re-x64dbg]]（能力：`debugging`） / [[re-lldb]]（能力：`debugging`；按 OS）+ [[re-tracing]]（能力：`tracing`） + [[re-memdump]]（能力：`memory-dump`）
 7. 产出：结论 / 报告（按 `RE_REPORT`）
 
