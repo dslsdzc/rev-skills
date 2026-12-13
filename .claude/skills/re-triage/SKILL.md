@@ -136,6 +136,8 @@ capabilities: [triage]
 
 7. **输出契约**：按 [[re-analyze/analysis-contract]] 输出结构化摘要——**核心字段**（target_id / sha256 / evidence / findings / unverified）+ **文件域扩展字段**（arch / format / entropy / sections / imports_exports / strings_refs / 安全特性），作为下一环节（format / 反编译 / 沙箱）的输入，不重新扫描。非文件目标（协议/模型/设备）按对应域字段出契约（见 [[re-analyze/analysis-contract]] §3.2），不套文件域字段。
 
+只读检查资源包的解码覆盖、跨资源引用与导出结果时，查[资源解析复核](references/asset-decoding.md)。
+
 ## 跨域联合
 
 - [[re-binary-core]]：工作流第 2 步固定调用本技能
