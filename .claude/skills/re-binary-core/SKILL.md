@@ -92,7 +92,7 @@ capabilities: [decompilation, debugging, memory-dump, elf-parser, pe-parser, mac
 - **R32 两个独立工具按同一口径复核**：addend 对照文件存储值、符号地址对照 nm、RVA 对照 objdump。输出不同先检查格式、地址基准、符号版本和工具选项；同一后端的两种界面不算两份独立证据。
 - **R33 动态最小侵入**：DLL 劫持代理（记录调用序列）> 调试器 > 插桩框架；能不改目标二进制就不改；**动态分析一律沙箱**（firejail/bwrap + 无网络 + 一次性环境）
 
-函数身份、签名、结构字段或脚本调用图存在分歧时，先按[代码逆向证据](references/code-evidence.md)逐项复核，再批量写入符号或类型。
+函数身份、签名、结构字段或脚本调用图存在分歧时，先按[代码逆向证据](references/code-evidence.md)逐项复核，再批量写入符号或类型。 掩码和移位对应哪些字段，见[位字段复核](references/bit-fields.md)。
 
 如果源码、反编译和回溯给出的函数数目不一致，先按[优化后二进制复核](references/optimized-code.md)区分真实机器帧、逻辑调用与链接结果。 对照两个构建中的同一段逻辑时，看[跨构建函数比对](references/build-comparison.md)。
 
