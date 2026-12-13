@@ -117,7 +117,7 @@ capabilities: [memory-dump]
    - procdump 产物是进程级 minidump，与 gcore 同级——不是整机镜像，Volatility 不适用（[[re-mem-forensics]] 只吃整机镜像）
    - 分析入口：[[re-windbg]]（minidump 加载）/ [[re-x64dbg]]（`minidump` 命令）
 
-复核已有 Linux 用户态 core 的线程、映射和栈证据时，见[离线崩溃转储复核](references/offline-core.md)。
+复核已有 Linux 用户态 core 的线程、映射和栈证据时，见[离线崩溃转储复核](references/offline-core.md)。 栈出现 `??` 或只能解析部分符号时，见[离线符号定位](references/offline-symbols.md)。
 
 ## 跨域联合
 

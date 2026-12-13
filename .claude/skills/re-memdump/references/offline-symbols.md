@@ -1,0 +1,14 @@
+# 离线符号定位：栈里的 `??`
+
+仅对已有授权转储和已核验的程序副本操作。先按[离线转储复核](offline-core.md)确定模块、地址和帧来源。
+
+1. **把符号化拆成三项。** 分别记函数名、文件:行、源码正文。能显示函数名但没有行号，可能只读到了符号表；有文件:行但打不开正文，先查源码路径和版本，不换符号包。只有原地址时，保留模块和偏移，不能据 `??` 直接说没有执行到某函数。
+2. **检查同版符号是否放在查找路径上。** GDB 可按 Build ID 在调试目录的 `.build-id/xx/其余十六进制.debug` 查找，也可按 `.gnu_debuglink` 在程序同目录、同目录的 `.debug` 或全局调试目录的对应镜像路径查找。先用 `show debug-file-directory` 核对配置，再区分“文件没找到”和“找到的文件身份不符”。
+3. **离线复核先固定符号目录和下载行为。** 在支持 debuginfod 的 GDB 上，启动前清空 `DEBUGINFOD_URLS`，并在打开文件前执行 `-nx -iex 'set auto-load off' -iex 'set debuginfod enabled off' -iex 'set debug-file-directory /已核验的符号目录'`；不支持 debuginfod 的构建省略该设置。目录限制不排除程序同目录的查找，因此也要检查那里实际有哪些文件。
+4. **同名 `.debug` 不等于匹配。** 有 Build ID 就核对两边；按 `.gnu_debuglink` 查找时还要核对文件 CRC，不能靠改名解决不匹配。测试替换文件时用副本和明确的查找目录；否则工具可能从系统别处命中正确副本，掩盖实验差异。见 [GDB 独立调试文件](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html)。
+5. **Split DWARF 可能还缺第二层文件。** 如果 `readelf -wN -wi <文件>` 显示 skeleton 单元和 `DW_AT_dwo_name`，检查对应的 `.dwo` 或构建提供的 `.dwp`。DWARF 5 把 DWO ID 写在单元头里；核对 skeleton 和 split 单元的 ID，不凭 `.dwo` 文件名。只打开 split 单元时缺主文件的地址表，不能据此断定包坏了。见 [GCC 调试选项](https://gcc.gnu.org/onlinedocs/gcc/Debugging-Options.html)。
+6. **有名字也可能只有精简信息。** ELF 的 `.gnu_debugdata` 是压缩的精简调试数据，可能让栈显示部分函数名，不保证有同版完整行表、局部变量或类型。用 `readelf -SW <文件>` 检查节，再按实际恢复情况记录；普通 `.debug_*` 节也可能带压缩标记，不能只按节名判断。
+7. **查源码前保留符号化原文。** 记录原地址、输入模块文件、符号文件及其标识、工具和选项。文件:行已经正确时，按[源码行复核](../../re-binary-core/references/source-lines.md)映射构建路径；不要用工作区当前版本的同名文件补出源码。
+8. **只对已核实的地址回填符号。** 用已知入口或另一条同模块的地址验证符号加载成功，再查目标地址。入口能解析而目标仍为 `??` 时，回查该地址是否在映射内、调试信息是否覆盖该范围；不整批套用附近函数名。
+
+实测：GNU Binutils 2.44 对无 Build ID 的自制 ELF，`.gnu_debuglink` 找到正确的 `.debug` 时能返回 `main` 的源码行；移走文件或换为同名、CRC 不符的另一次构建后，返回 `??:0`。另用 GCC 的 `-gdwarf-5 -gsplit-dwarf` 构建样例，核对了 skeleton 与 `.dwo` 的 DWO ID 一致。
