@@ -85,6 +85,11 @@ capabilities: [plugin-development]
    - 分发: Ghidra 扩展 .zip（`gradle buildExtension`，README 注明 Ghidra 版本）；IDA 插件单 .py 文件或打包，注明 IDA 版本与 Python 版本；商业 IDA 的分发还要过插件签名（坑 3）
    - 验收: 干净环境（新工程/新 IDB）从零安装 → 触发 → 输出与开发环境一致，才算发布完成
 
+## 构建与分发排查
+
+- **构建**：按生效配置 → 中间产物 → 交付物找功能首次缺失的位置。只有字节差异时，先查时间戳、构建路径和依赖，再比较行为。定位回归时用同一入口和判据；不能构建的版本标为不可测，必要时只报提交区间。见[构建环境差异](https://reproducible-builds.org/docs/env-variations/)与 [Git bisect](https://git-scm.com/docs/git-bisect.html)。
+- **分发**：在报错机器上先确认宿主实际加载的插件路径与版本，再比对该版本的包清单。包里缺文件，查打包配置；文件已入包、运行时却读到旧文件，查版本解析和插件目录的加载优先级。用同版本、同入口在干净环境复测；如果项目有锁文件，保留原锁文件作对照。npm 项目可参考[包清单](https://docs.npmjs.com/cli/pack/)、[发布版本](https://docs.npmjs.com/cli/view/)和[锁定安装](https://docs.npmjs.com/cli/npm-ci/)。
+
 ## 跨域联合
 
 - [[re-binary-core]]：本技能是其工具链扩展环节（网关工作流第 5 步反编译之后的可选工程化动作）

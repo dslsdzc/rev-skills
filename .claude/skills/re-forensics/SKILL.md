@@ -31,6 +31,13 @@ capabilities: [memory-forensics, threat-intel, mobile-forensics]
 - **只做文件静态分析，不涉及内存** → 不是本网关，转 [[re-binary-core]]（能力：`decompilation`、`debugging`、`memory-dump`、`elf-parser`、`pe-parser`、`macho-parser`） / [[re-malware]]（能力：`malware-behavior`、`document-malware`、`evasion-analysis`、`key-extraction`、`threat-intel`）
 - **容器镜像（docker save/skopeo 导出的镜像 tar）** → 下方「容器镜像取证」章节
 
+## 多端日志复核
+
+- 用同一请求 ID 对齐各端记录，用多组对应事件估计时钟偏差。保留原始时区，区分事件时间与采集时间；校正后的时间误差区间重叠时，不判断先后。
+- 查不到已知事件时，按源日志 → 采集端 → 索引 → 查询过滤逐段定位。两个界面若共用一个索引，只算一个证据来源。
+
+[日志字段](https://opentelemetry.io/docs/specs/otel/logs/data-model/) · [时区与偏移](https://datatracker.ietf.org/doc/html/rfc9557)
+
 ## 容器镜像取证
 
 - **镜像结构**：tar 归档 + 分层（每层 = 文件系统快照差异；`docker save` / `skopeo copy` 导出）

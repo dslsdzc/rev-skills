@@ -87,6 +87,8 @@ capabilities: [network-capture]
    - 统计结论（会话数、协议分布、异常连接）记入分析笔记，是 [[re-proto-rev]] 步骤 1 的输入
    - 复杂交互分析（Follow TCP Stream、协议解码跳转）用 Wireshark GUI 打开同一 pcap
 
+   - **用已有抓包文件判断有无流量前**：先清除显示过滤，核对采集接口、时间范围和可用的丢包统计。捕获长度小于原始长度说明该帧在记录中被截断；上层消息缺段时只报告抓到的部分，不能据此认定对端没收到。见 [Wireshark 抓包指南](https://www.wireshark.org/docs/wsug_html/) 和[捕获长度](https://wiki.wireshark.org/snaplen)。
+
 4. **HTTPS 解密准备（mitmproxy CA）**：
    ```sh
    mitmproxy -p 8080 --mode transparent        # 透明模式（配合步骤 5 的 nat REDIRECT 引流）
