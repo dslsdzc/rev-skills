@@ -112,6 +112,7 @@ capabilities: [elf-parser]
 ## 常见坑与陷阱
 
 - **init_array 藏初始化/反调试**：比 main 更早执行，只看 main 会漏掉预置逻辑
+- **外置符号包不要只比文件名**：先用 `readelf -n` 比对现场 ELF 与符号文件的 Build ID；没有 ID 时检查随文件发布的 `.gnu_debuglink` 及其 CRC。符号匹配不上就保留原地址和模块偏移，不用其他构建硬套函数名或源码行。见 [GDB：Separate Debug Files](https://www.sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html)。
 - **stripped 后符号只剩 dynsym**：`readelf -s` 列表骤减，恢复靠字符串交叉引用 + 签名匹配，别期待完整符号
 - **GOT 覆盖是常见攻击点**：非全 RELRO 时 GOT 可写——逆向/利用分析都要确认 `GNU_RELRO` 与 `BIND_NOW`
 - 检查跨架构 ELF（ARM/MIPS）时本机 objdump 报 "unknown format" → 用对应交叉工具或 QEMU 仿真（见 [[re-analyze/platform-tips]] Linux 分支）

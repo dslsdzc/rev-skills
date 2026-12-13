@@ -81,6 +81,7 @@ capabilities: [disk-forensics]
 
 - **活库与快照验收**：能访问活库时，用 [SQLite Online Backup API](https://sqlite.org/backup.html) 生成一致快照；不要分别从仍在写入的目录复制主库与 WAL。若要保留原始 WAL 帧，仍需用同一文件系统快照保留主库与 WAL；逻辑备份不保留原始 WAL。对副本运行 `PRAGMA integrity_check;` 检查结构，有外键时再跑 `PRAGMA foreign_key_check;`；结构通过也不能替代上面的已知记录检查。见 [SQLite PRAGMA](https://sqlite.org/pragma.html#pragma_integrity_check)。
 
+- **只读打开 WAL 库失败**：SQLite 3.22.0 起，已有可读的 `-wal`、`-shm`，或可在目录创建它们，或库确实不可变时，才可按相应条件只读打开 WAL 库。保留封存件；把配对文件放在独立副本目录验证。不要把 `immutable=1` 用于仍会更新的库：SQLite 会跳过锁与变更检测。见 [SQLite WAL](https://sqlite.org/wal.html#read_only_databases)和 [URI 参数](https://sqlite.org/uri.html)。
 - **SQLite 结构**：页头（page header 字段）、btree 页（interior/leaf 类型）、记录格式（varint 长度编码 / 类型码）、溢出页（大字段跨页）
 - **WAL 恢复**：WAL 文件帧解析（未 checkpoint 的事务）、checkpoint 边界判定（恢复点）
 - **取证应用**：浏览器/App 数据库——删除记录恢复（freelist 页残留）、未提交事务提取（WAL 内）

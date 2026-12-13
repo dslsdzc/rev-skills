@@ -23,7 +23,8 @@
 
 ## pcap 分析层：数据质量
 
-- **截断包缺负载**：snaplen 过小时长度字段在但负载缺失，字段导出出现空值——先 capinfos 看 "Capture length" 与包长是否一致
+- **空字段可能是包被截断**：`capinfos` 给文件级线索，逐帧复核用 `tshark -r out.pcap -Y "frame.cap_len < frame.len" -T fields -e frame.number -e frame.cap_len -e frame.len`。先看缺字段的帧是否在列表内；文件级摘要不能代替这一步。见 [Wireshark 帧字段](https://www.wireshark.org/docs/dfref/f/frame.html)。
+- **发送端校验和异常**：本机抓包可能发生在网卡计算校验和前；Wireshark 4.2 起可识别部分校验和。若要判断线上数据是否损坏，对照同一帧的接收侧或链路侧抓包，别把发送侧的告警直接判为坏包。见 [Wireshark：Offloading](https://wiki.wireshark.org/CaptureSetup/Offloading)。
 - **时间戳漂移**：抓包机时钟不准则会话时序失真——跨源关联（INetSim/系统日志）时核对各自时间基准
 - **巨大 pcap 卡死**：几十 GB 直接开 GUI 必卡——capinfos → 统计 → 子集三步走（见 [[commands]] 序列 3）
 - **半路抓包缺握手**：TLS 解密、会话重建都依赖完整握手——抓包点要在客户端同一侧从头抓
@@ -31,7 +32,7 @@
 ## 版本差异
 
 - **Wireshark/tshark 4.x**：显示过滤空白要求收紧（仅空白分隔在 4.0 起为语法错误，3.6 起弃用）；AND 优先级高于 OR（旧写法需加括号）；协议名 `ssl` 已于 3.x 改名 `tls`，4.x 不再兼容旧名；4.2+ 持续新增字段与导出格式
-- **tcpdump/libpcap**：默认 snaplen 262144（1.x 起）；`-C` 单位 MB、`-G` 单位秒——单位写错会多写/少写轮转文件
+- **tcpdump 的默认截取长度别用 libpcap 大版本推断**：当前上游手册默认 262144 字节，`-s 0` 也选该默认值，不是无限长度。旧环境按实际 `tcpdump` 版本查手册；需要足够负载时明确选 `-s`，并以落盘帧长复核。传统单位下 `-C` 用十进制 MB、`-G` 用秒，转交记录时写清选项。见 [tcpdump 手册](https://github.com/the-tcpdump-group/tcpdump/blob/master/tcpdump.1.in)。
 - **mitmproxy**：新版统一 `--mode regular|transparent` 显式指定（旧版 `--transparent` 独立参数形式随版本移除，以本机 `mitmproxy --help` 为准）；CA 在 `~/.mitmproxy/`，旧版本 CA 文件名有差异，信任库导入前先 `ls ~/.mitmproxy/` 核对
 - **字段名跨版本漂移**：升级 Wireshark 后旧过滤/导出脚本失效，先 `tshark -G fields` 对一遍再跑
 

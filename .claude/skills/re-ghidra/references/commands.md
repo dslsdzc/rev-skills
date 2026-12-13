@@ -1,6 +1,6 @@
 # Ghidra 命令速查与操作序列
 
-两条主线：GUI（交互标注/函数级深分析）与 analyzeHeadless（无头批处理/脚本化）。脚本语言二选一：GhidraScript（Java / Jython 2.7，内置解释器）或 ghidra-bridge（外部 Python 3 驱动 GUI）。所有参数名与 API 以目标版本官方文档（help/topics/）与 javadoc 为准。
+两条主线：GUI（交互标注/函数级深分析）与 analyzeHeadless（无头批处理/脚本化）。下面的 Python 脚本示例使用 Jython 2.7；Ghidra 11.3 已集成 CPython 3 模式 PyGhidra，也可用 ghidra-bridge 从外部 Python 3 驱动 GUI。参数与 API 以目标版本的帮助输出、官方文档（help/topics/）与 Javadoc 为准。
 
 ## analyzeHeadless 参数族（无头批处理）
 
@@ -107,7 +107,7 @@ GUI 内 Script Manager 跑 ghidra_bridge_server.py（打印端口）
 ## 实现教训（内化）
 
 - 批量字节操作用 `mem.getBytes/setBytes`，别 `getByte/setByte` 逐字节（大段慢一个数量级）
-- 内置解释器是 Jython 2.7：用 `xrange`、字符串不用 f-string；要 Python 3 能力就上 ghidra-bridge
+- 这些例子用 Jython 2.7 的 `xrange`，不用 f-string。需要 CPython 3 时选 PyGhidra，已有外部 GUI 工作流可用 ghidra-bridge；核对实际解释器再排查导入错误。
 - `decompileFunction` 第二个参数是超时秒数，大函数给 60+，返回 `res.decompileCompleted()` 判断失败
 - 地址算术用 `addr.add(i)` / `addr.subtract(i)`，不能直接 `addr + i`
 - 标注来源用 `SourceType.USER_DEFINED`（可区分于分析器自动标注，回滚安全）

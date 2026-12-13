@@ -2,7 +2,7 @@
 
 ## 版本差异（JDK / API / 构建链）
 
-- **JDK 版本**：11.3+ 运行官方 release 需 JDK 21（装错报 `UnsupportedClassVersionError`）；从源码构建 Ghidra 自身需 JDK 25 + Gradle 9.1+（与"运行"是两套要求，别混）
+- **JDK 版本**：`UnsupportedClassVersionError` 先核对发行版要求与启动时实际使用的 Java；11.2、11.3、12.1.4 要求 JDK 21，12.2 改用 JDK 25。运行发行包与从源码构建要求不同，查 [[re-ghidra]] 工具准备。
 - **12.x 破坏性 API 变更**：函数管理类等有迁移（11.x 起持续发生）——写脚本前先查目标版本 javadoc，编译失败先怀疑 API 差异而非业务逻辑
 - **MemoryBlock 权限 API 版本间方法名不同**（如 12.x 的 `isExecute()` 与旧版命名差异）：写内存段权限判断脚本时以小验证脚本确认当前版本方法名
 - **GhidraDev/Eclipse 版本配套**：GhidraDev 插件版本与 Eclipse 版本有对应表，装不上先在官方 release notes 核对组合
@@ -18,7 +18,7 @@
 
 ## 脚本 / API 坑
 
-- **Jython 2.7 限制**：无 f-string/海象运算，无法 import pip 包；`SyntaxError`/`ImportError` 都是这个原因——现代 Python 需求走 ghidra-bridge
+- **Jython 2.7 与 PyGhidra**：Jython 不支持 f-string、海象运算或 CPython 原生扩展；遇到语法错、导入错先确认当前解释器和包搜索路径，见 [[re-ghidra]]。
 - **大循环慢**：getByte/setByte 逐字节在几 MB 区间上是数量级灾难，改 mem.getBytes/setBytes
 - **地址字符串**：脚本里 `"0x401000"` 需经 `getAddressFactory().getDefaultAddressSpace().getAddress()`，直接 `currentAddress` 之外写 `"401000"` 会歧义
 - **脚本崩溃不留痕**：headless 下脚本异常进 `-scriptlog` 但可能不影响退出码——批处理脚本结尾主动打印成功标志

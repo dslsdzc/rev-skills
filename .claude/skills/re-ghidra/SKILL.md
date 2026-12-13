@@ -21,13 +21,13 @@ capabilities: [decompilation, debugging]
 ### Ghidra（官方安装，Java 21 要求）
 
 - 下载: GitHub `NationalSecurityAgency/ghidra` releases，解压即用（无需安装）
-- JDK 21（Ghidra 11.3+ 要求）:
+- 按发行版装 64 位 JDK：Ghidra 11.2、11.3、12.1.4 要求 JDK 21；12.2 改用 JDK 25。下面是 JDK 21 的安装示例，12.2 改装对应的 25 包：
   - Linux: `apt install openjdk-21-jdk` / `dnf install java-21-openjdk` / `pacman -S jdk21-openjdk`
   - macOS: `brew install openjdk@21` 或 `brew install --cask temurin`
   - Windows: `choco install temurin21`（或 Oracle JDK 21）
 - 启动: `./ghidraRun`（GUI）/ `./support/analyzeHeadless`（无头）
-- 验证: `java -version`（须 21+）；`./support/analyzeHeadless -help` 正常输出
-- 版本: 12.x 为当前主线（核验基线 12.1.4）；安装时以官方 Releases 的 Latest 为准；运行官方 release 只需 JDK 21，从源码构建 Ghidra 自身需 JDK 25 + Gradle 9.1+；11.x → 12.x 有破坏性脚本 API 变更，写脚本先查目标版本 javadoc，细节见 [[gotchas]]
+- 验证: `java -version` 与 `JAVA_HOME` 指向该发行版支持的 JDK；启动 `./support/analyzeHeadless -help` 确认 Ghidra 实际能用它。
+- 版本: 12.x 为当前主线；安装时以官方 Releases 的 Latest 为准。按目标发行版的安装文档核对 JDK（[11.2](https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_11.2_build)、[12.1.4](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.1.4_build/GhidraDocs/GettingStarted.md)、[12.2](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/GhidraDocs/GettingStarted.md)）。运行发行包与从源码构建 Ghidra 是两套要求；例如 [12.2 源码构建](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/README.md)还要求 Gradle 9.1.0+ 或使用随附 wrapper；其他版本按目标 tag 的 README 核对。跨大版本写脚本前查目标版 Javadoc，见 [[gotchas]]。
 
 ### ghidra-bridge（Python 远程控制）
 
@@ -120,7 +120,7 @@ capabilities: [decompilation, debugging]
 - headless 默认分析选项与 GUI 有差异（缺少部分可选项）→ 用 `-postScript` 显式执行分析脚本保证一致
 - **大文件自动分析卡死**：现象——导入大二进制后自动分析长时间不结束/界面卡死；原因——大文件卡死诱因=间接调用爆炸/大型 C++ RTTI/混淆控制流/大量数据段；对策——先降低自动分析范围（限制/关闭间接调用与 RTTI 分析选项），优先定位入口/字符串/交叉引用再逐步展开，见 [[re-analyze/platform-tips]] 静态优先原则
 - **函数边界异常 → 检查反编译假象**：现象——反编译视图里函数被错误拆分/合并、多出假参数或栈变量错乱、函数体看着像垃圾数据，照此分析得出荒谬逻辑；原因——手写汇编、混淆代码、尾调用（tail call 使相邻函数被错误合并）、无 frame pointer（不用 rbp/ebp 使帧推断失真）会让 decompiler 的边界与帧推断出错；对策——先核对 Listing 汇编与真实字节，按 `C`/Create Function 手工修正边界，尾调用与无 frame pointer 的函数以汇编语义为准、不完全相信反编译输出（见 [[re-binary-core]] 分析方法论 R4）
-- **内置脚本解释器是 Jython 2.7，不是 Python 3**：现象——脚本一跑就报 `SyntaxError`（f-string/海象运算符）或 `ImportError`（找不到 pip 安装的三方库）；原因——Ghidra 内置 Jython 2.7，是 Python 2 语法与标准库，不支持 Python 3 语法，也无法 import pip 装的包；对策——脚本按 Python 2 兼容语法写（不用 f-string、用 `xrange`），需要现代 Python 能力（numpy 等）时改用 ghidra-bridge 让外部 Python 3 解释器驱动分析（见工具准备）
+- **找对 Python 解释器**：在 Jython 2.7 下，f-string、海象运算符会报语法错，CPython 的原生扩展也不能直接导入；旧脚本可保留 Python 2 语法（如 `xrange`）。Ghidra 11.3 已集成 [PyGhidra](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_11.3_build/GhidraDocs/InstallationGuide.md#pyghidra-mode)，需 CPython 3 时用发行包的 `support/pyghidraRun`（Windows 用 `.bat`）。遇到 `ImportError` 先比对脚本的 `sys.version`、`sys.path` 与安装包的 Python 环境；旧版或已有独立 Python 流程仍可使用 ghidra-bridge。
 - **脚本/扩展选型失当 → 自动化维护成本失控**：现象——一次性批处理逻辑越写越复杂、每次手动触发很烦，或需要常驻自动化却反复手动点脚本；原因——Script（脚本：轻量单文件、手动触发、适合一次性/简单重复任务）与 Extension（扩展：可注册菜单/面板/事件监听、随工程加载自动执行、ZIP 打包团队分发）的边界没分清；对策——简单重复任务用脚本即用即走；需要 UI 集成、外部服务接入、加载时自动执行或团队标准化分发时才做扩展
 
 - **脚本 API 跨版本不兼容**：现象——headless 脚本编译失败（skipping 且报 `getPermissions()`/`getExecute()` 类方法不存在）；原因——Ghidra 版本间 MemoryBlock 等 API 变更（12.x 为 `isExecute()`，不同版本方法名不同）；对策——写脚本前先查当前版本 javadoc（小验证脚本），编译失败先怀疑 API 差异而非业务逻辑
