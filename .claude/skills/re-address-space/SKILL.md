@@ -49,10 +49,10 @@ capabilities: [address-translation, elf-parser]
 
 1. **确定文件侧基址（静态）**：
    ```sh
-   readelf -l target | grep LOAD        # 首个 LOAD 段 p_vaddr 即链接基址（ET_EXEC 固定；ET_DYN/PIE 为 0 起相对）
-   readelf -h target | grep Type        # EXEC（固定基址）/ DYN（PIE，运行时才定基址）
+   readelf -lW target                  # 查 LOAD 的 p_vaddr、p_offset、FileSiz 和 MemSiz
+   readelf -h target | grep Type        # EXEC（通常按链接地址加载）/ DYN（共享对象或 PIE）
    ```
-   - 链接基址（link-time base）：取**最低 PT_LOAD 的 p_vaddr**（页对齐）——不要假设 PIE/ET_DYN 的 p_vaddr 必为 0，格式没这条要求；PIE 下常见 0，但也可能非 0（如 0x1000 起的布局）。load_bias = 运行时映射起点 − 最低 p_vaddr（见步骤 3）
+   - 链接基址（link-time base）：取**最低 PT_LOAD 的 p_vaddr**（页对齐）——不要假设 PIE/ET_DYN 的 p_vaddr 必为 0，格式没这条要求；PIE 下常见 0，但也可能非 0（如 0x1000 起的布局）。该基址不能直接从任意映射行首相减求 load bias（见步骤 3）
    - 文件偏移 ↔ VA：`VA = p_vaddr + (file_offset - p_offset)`（按段匹配，别用全文件线性换算）
 
 2. **RVA / VA 换算**：
@@ -65,12 +65,12 @@ capabilities: [address-translation, elf-parser]
 
 3. **运行态基址（PIE / ASLR）**：
    ```sh
-   cat /proc/<pid>/maps | head -5        # 加载基址 = 首个映射（r--p，file offset 0x0）起点（Linux）
+   cat /proc/<pid>/maps                  # Linux：找包含待查地址的行，记录起点和文件偏移
    gdb -p <pid> -ex 'info proc mappings' -ex detach   # 或 gdb 侧（跨平台）
    ```
-   - **布局差异（separate-code）**：gcc 默认 PIE 下首个 LOAD 是 R-- 段（p_vaddr=0），代码段在其后（p_vaddr=0x1000 起）；老式布局（无 separate-code）首个 LOAD 即 R E（p_vaddr=0）——取加载基址用**首个映射（r--p）起点**；若用首个 r-xp 起点须减去该段自身 p_vaddr，两种布局结果才一致
+   - **布局差异（separate-code）**：gcc 默认 PIE 下首个 LOAD 是 R-- 段（p_vaddr=0），代码段在其后（p_vaddr=0x1000 起）；老式布局（无 separate-code）首个 LOAD 即 R E（p_vaddr=0）。不要按权限或行序猜基址；把该行文件偏移与对应的 PT_LOAD 对齐，再用运行地址减链接地址。见 [Linux ELF 映射换算](references/elf-linux-maps.md)
    - frida：`Process.getModuleByName("libtarget.so").base`（Frida 17+：静态 `Module.findBaseAddress` / `Module.getBaseAddress` 已移除，旧版本文法见 [[re-frida-script-author]]）
-   - **运行时地址 = 链接地址 + load bias**——bias = 运行时基址 - 链接基址；PIE 每次运行 bias 不同（ASLR），脚本必须动态取
+   - **运行时地址 = 链接地址 + load bias**——bias = 运行时基址 - 链接基址；开启 ASLR 时 PIE 的 bias 可能随运行变化，以当次映射为准
    - 换算：`runtime_addr = link_addr + bias`（如链接 0x1000 的符号在运行时 `0x1000 + 0x7f0000000000`）
 
 4. **跨工具对齐**：
