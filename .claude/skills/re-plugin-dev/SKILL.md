@@ -103,6 +103,8 @@ capabilities: [plugin-development]
 - **Git 源码归档少文件或内容不同**：用提交号重跑 `git archive`，核对该提交的 `.gitattributes`；`export-ignore` 会排除文件，`export-subst` 会按提交展开占位符。比较 Git 树与归档时先排除这些规则。见 [git archive](https://git-scm.com/docs/git-archive)。
 - **tar 包兼容与验收**：Python 3.14 起 `tarfile` 默认用 `data` 提取过滤器；旧环境检查是否有 `tarfile.data_filter`，可用时显式选 `filter="data"`。未知包优先只列清单；确需提取时仍在空目录限文件数和总大小，拒绝不需要的链接和特殊文件。过滤器不能代替资源限制。见 [Python tarfile](https://docs.python.org/3/library/tarfile.html#extraction-filters)。
 
+移交仓库或核对源码归档时，查[仓库完整性与归档差异](references/repository-archives.md)。
+
 ## 跨域联合
 
 - [[re-binary-core]]：本技能是其工具链扩展环节（网关工作流第 5 步反编译之后的可选工程化动作）

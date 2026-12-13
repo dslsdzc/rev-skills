@@ -42,7 +42,7 @@
 | pcap 元信息 | `capinfos f.pcap`（包数/时长/时间戳范围/截断标志） |
 | 合并 | `mergecap -w all.pcap a.pcap b.pcap` |
 | 切分 | `editcap -c 100000 big.pcap split`（每 10 万包一个文件） |
-| 改写时间戳 | `editcap -t +2 f.pcap out.pcap`（漂移校正） |
+| 改写时间戳 | `editcap -t +2 f.pcap out.pcap`（所有时间戳固定加 2 秒，不校正随时间变化的漂移） |
 
 ### mitmproxy —— TLS 中间人
 

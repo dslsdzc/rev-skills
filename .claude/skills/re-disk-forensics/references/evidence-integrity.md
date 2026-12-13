@@ -22,6 +22,12 @@ sha256sum --check --strict trusted.sha256
 - **整批交接校验**：先审可信清单中的路径和应交付文件数，确认都在工作目录内再校验。`--strict` 让 GNU 校验器在遇到格式错误时返回失败；不要用 `--ignore-missing` 掩盖漏交，也不要把少数文件通过当作清单覆盖齐全。见 [GNU 校验选项](https://www.gnu.org/software/coreutils/manual/html_node/cksum-common-options.html)。
 - **稀疏镜像大小**：GNU `stat -c '%s %b %B' evidence.dd` 分别给逻辑字节数、已分配块数、块单位；稀疏副本占用空间可变，孔洞读取为零。对照的是逻辑长度与逻辑字节流摘要；若采集报告另标未读范围，摘要相同也不能证明那些零来自源盘。见 [GNU stat](https://www.gnu.org/software/coreutils/manual/html_node/stat-invocation.html)。
 
+### 目录副本验收
+
+- **`cp -a` 成功也要检查元数据**：GNU `cp -a` 尽量保留属主、模式、时间和链接；某些扩展属性或 SELinux 上下文保留失败不会令它报错退出。需要这些证据时，从源与副本分别记录 ACL、扩展属性和属主，并说明目标文件系统不支持的项目。见 [GNU cp](https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html)。
+- **硬链接不要只按路径计数**：在同一个挂载视图中，用 GNU `stat -c '%d:%i %h %n' -- 文件` 记录设备号、inode、链接数与路径。两个路径的设备号和 inode 都相同，才按同一对象记录；分别拷贝可能让副本丢掉这个关系。见 [GNU stat](https://www.gnu.org/software/coreutils/manual/html_node/stat-invocation.html)。
+- **reflink 副本不算独立介质备份**：CoW 克隆起初共享存储块，独立文件名与独立摘要都不能抵御共享块的底层故障。reflink 可用作工作副本；需要独立备份时另存到独立介质后复核。见 [GNU cp 的 reflink 说明](https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html)。
+
 ## 用逻辑扇区大小换算偏移
 
 `mmls` 的 Start 和 Sleuth Kit 的 `-o` 用扇区；loop 的偏移用字节。裸镜像通常不带源设备的扇区大小，优先查采集记录，不用工具默认的 512 当证据。假设逻辑扇区为 4096 字节、Start 为 256，字节偏移为 1,048,576 而不是 131,072。向各 Sleuth Kit 命令传同一个 `-b` 值；不知道扇区大小时，记录不确定性，不按猜测所得的偏移写结论。

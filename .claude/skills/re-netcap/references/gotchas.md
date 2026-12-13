@@ -26,8 +26,18 @@
 - **空字段可能是包被截断**：`capinfos` 给文件级线索，逐帧复核用 `tshark -r out.pcap -Y "frame.cap_len < frame.len" -T fields -e frame.number -e frame.cap_len -e frame.len`。先看缺字段的帧是否在列表内；文件级摘要不能代替这一步。见 [Wireshark 帧字段](https://www.wireshark.org/docs/dfref/f/frame.html)。
 - **发送端校验和异常**：本机抓包可能发生在网卡计算校验和前；Wireshark 4.2 起可识别部分校验和。若要判断线上数据是否损坏，对照同一帧的接收侧或链路侧抓包，别把发送侧的告警直接判为坏包。见 [Wireshark：Offloading](https://wiki.wireshark.org/CaptureSetup/Offloading)。
 - **时间戳漂移**：抓包机时钟不准则会话时序失真——跨源关联（INetSim/系统日志）时核对各自时间基准
-- **巨大 pcap 卡死**：几十 GB 直接开 GUI 必卡——capinfos → 统计 → 子集三步走（见 [[commands]] 序列 3）
-- **半路抓包缺握手**：TLS 解密、会话重建都依赖完整握手——抓包点要在客户端同一侧从头抓
+- **巨大 pcap 卡死**：几十 GB 的抓包可能使 GUI 无响应——capinfos → 统计 → 子集三步走（见 [[commands]] 序列 3）
+- **半路抓包缺握手**：缺握手不能证明 TCP 会话从未建立；只按抓到的完整段重建，不补造初始状态。需要判断握手是否失败时，找时间窗更完整的原始记录。
+
+### 离线切分、合并与复核
+
+- **包序和时间序分开记录**：`capinfos -a -e -o original.pcapng` 分别给最早时间、最晚时间、包序是否按时钟排列。文件首尾帧不一定就是时间窗两端；时间倒序先保留原始帧号和接口，不直接重排原件。见 [capinfos](https://www.wireshark.org/docs/man-pages/capinfos.html)。
+- **合并前校准各采集时钟**：`mergecap` 默认按时间合并，并假设每份输入内的包已按时间排序；`-a` 则按输入顺序拼接，没做时钟校正。输入时钟偏差尚不明确时，保留各源的时间线和不确定范围，不能用合并帧序断定跨源先后。
+- **别让合并吞掉来源差异**：需保留各输入的接口描述时，输出 pcapng 可用 `mergecap -I none -w merged.pcapng a.pcapng b.pcapng`，并另外保存「输入文件 → 采集点」映射。输出接口号可能重编，不能拿它直接回查输入。见 [mergecap](https://www.wireshark.org/docs/man-pages/mergecap.html)。
+- **按时间切片要查边界**：`editcap -A` 保留起点及之后的包，`-B` 排除终点及之后的包。附带显式时区并保存切片前后包数；对边界事件回原件核对，别把切片外事件当作未发生。见 [editcap](https://www.wireshark.org/docs/man-pages/editcap.html)。
+- **两遍解析有适用范围**：对可回读的离线文件，`tshark -2 -r original.pcapng` 可计算依赖后续帧的字段；不用于实时输入或管道。过滤导出写文件时仍可能保留为解析所需的依赖帧，交付前检查实际包数。见 [TShark](https://www.wireshark.org/docs/man-pages/tshark.html)。
+- **TCP Expert 标记需要复核**：`ACKed unseen segment` 表示解析器没在当前记录里看到被确认的数据；不能区分从中途开抓、采集丢包等情况。判断 TCP 重传或乱序时回看原件的 SEQ、ACK、时间顺序，注明判断所用的采集侧。见 [Wireshark TCP Analysis](https://www.wireshark.org/docs/wsug_html_chunked/ChAdvTCPAnalysis.html)。
+- **不要用去重产物统计重传**：`editcap` 去重按窗口内的数据比较，不能分清多个采集点的重复与真实重发。原件保留；如要为显示生成去重副本，记录窗口、来源和前后包数，重传统计仍使用原件。见 [editcap 去重选项](https://www.wireshark.org/docs/man-pages/editcap.html)。
 
 ## 版本差异
 

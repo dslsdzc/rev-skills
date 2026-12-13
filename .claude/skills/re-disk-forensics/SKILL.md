@@ -39,13 +39,15 @@ capabilities: [disk-forensics]
 3. **删除文件恢复（元数据法 + 雕刻法）**：
    ```sh
    # 元数据法（保留文件名/路径/时间）—— sleuthkit
-   fls -r -b "$sector_bytes" -o "$start" evidence.dd                       # 全部文件，含 [DELETED]
+   fls -r -b "$sector_bytes" -o "$start" evidence.dd                       # 递归列出可到达目录，含已删除条目
    fls -b "$sector_bytes" -o "$start" evidence.dd <inode>                  # 指定目录 inode 下文件
    icat -b "$sector_bytes" -o "$start" evidence.dd <inode> > rec.bin       # 按 inode 提取（含删除文件）
    tsk_recover -b "$sector_bytes" -o "$start" evidence.dd out/             # 恢复已删除（未分配）文件——这是默认行为
    tsk_recover -e -b "$sector_bytes" -o "$start" evidence.dd out_all/      # -e = 已分配 + 未分配全部导出（-a 则只导已分配）
    ```
-   - fls 输出 `r/r 12345-128-1: 文件名 [DELETED]`——行首 inode 号供 icat；未删除文件也可用 icat 精确提取（比挂载拷贝可控）
+   - `fls` 文本模式可能用 `*` 标示已删除条目（如 `r/r * 12345-128-1: 文件名`）；用完整元数据地址交给 `icat`，不要丢掉 NTFS 的属性类型/ID 后缀。未删除文件也可按地址提取。另注意 `fls -r` 不会递归已删除的目录，不能用没列到文件证明不存在；已知目录地址时对该地址单查。见 [fls](https://www.sleuthkit.org/sleuthkit/man/fls.html)。
+   - **恢复结果长度与文件内容分开复核**：`icat -h` 跳过稀疏孔洞，会改变输出逻辑偏移；`-s` 包含 slack，输出不再只含文件逻辑内容。需要与原文件摘要比较时不要用这两项，复核逻辑长度；如需保存 slack，另成文件并独立标记。见 [icat](https://www.sleuthkit.org/sleuthkit/man/icat.html)。
+   - **inode 号只在该文件系统中解释**：同一号在不同分区不代表同一对象；用 `istat` 在同一镜像、分区偏移和扇区单位下读分配状态与元数据，记录路径条目和对象状态两份结果。旧目录条目遇到已重新分配的对象，不能把当前内容直接归给旧文件。见 [istat](https://www.sleuthkit.org/sleuthkit/man/istat.html)。
    - 找到删除条目不代表能恢复内容；SSD TRIM 和后续覆写都可能使原内容不可读
    - **分区丢失/损坏、元数据法失效 → testdisk / photorec（雕刻）**：
      ```sh
