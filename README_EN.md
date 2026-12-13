@@ -24,7 +24,8 @@ Use `--global` or `--project` to set the scope. Cline, Cursor, Copilot, and Wind
 |---|---|---|
 | Claude Code / Gemini CLI / Cline / Codex CLI | `claude` / `gemini` / `cline` / `codex` | Native skills |
 | Cursor / GitHub Copilot / Windsurf | `cursor` / `copilot` / `windsurf` | Combined rule files |
-| DeepSeek Harness | `dsh` | Skill directory; see the [DSH guide (Chinese)](docs/dsh-integration.md) for standalone presets |
+
+**DeepSeek Harness:** The GitHub source supports DSH. npm version `0.0.7-fix1` does not recognize `--target dsh` or ship the standalone preset. See the [DSH guide (Chinese)](docs/dsh-integration.md).
 
 You can also use `npx skills add dslsdzc/rev-skills` (`-l` lists skills, `-g` installs globally), or copy the skills you need into your host's skill directory.
 

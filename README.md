@@ -24,7 +24,8 @@ npx rev-skills uninstall
 |---|---|---|
 | Claude Code / Gemini CLI / Cline / Codex CLI | `claude` / `gemini` / `cline` / `codex` | 原生技能 |
 | Cursor / GitHub Copilot / Windsurf | `cursor` / `copilot` / `windsurf` | 聚合规则文件 |
-| DeepSeek Harness | `dsh` | 技能目录；独立预设见 [DSH 指南](docs/dsh-integration.md) |
+
+**DeepSeek Harness：** GitHub 源码支持 DSH；npm 已发布的 `0.0.7-fix1` 不识别 `--target dsh`，也不包含独立预设。见 [DSH 指南](docs/dsh-integration.md)。
 
 也可用标准 CLI：`npx skills add dslsdzc/rev-skills`（`-l` 只列目录，`-g` 全局安装）。手动安装时，从技能目录复制所需条目到宿主的技能目录。
 

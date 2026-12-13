@@ -1,6 +1,6 @@
 # DSH（DeepSeek Harness）集成
 
-本文是 rev-skills 与 DSH（DeepSeek Harness）集成的长期参考：DSH 在本库语境里是什么、两条集成路线的差别、DSH 强制执行的兼容规则、安装与卸载命令、预设选择方式、验证方法、排错表，以及维护时必须成对同步的文件。
+**版本范围：** 本页描述 GitHub 源码。npm 已发布的 [`0.0.7-fix1`](https://registry.npmjs.org/rev-skills/0.0.7-fix1) 不支持 `--target dsh`，也没有 `dsh.patch.yml` 或 `bin/dsh.mjs`。
 
 命令行实现见 `bin/dsh.mjs` 与 `bin/install.mjs`；bundle 的补丁本体是仓库根的 `dsh.patch.yml`。
 
@@ -34,13 +34,7 @@ DSH 的默认技能根与优先级（数字小者先匹配，同名技能以先�
 
 把技能拷到第 100 / 400 档，**任何预设**都能看到这 122 个技能，不需要 bundle：
 
-```bash
-npx rev-skills install --target dsh            # 交互式选择 global / project
-npx rev-skills install --target dsh --global   # → <dshHome>/skills
-npx rev-skills install --target dsh --project  # → .dsh/skills
-npx rev-skills install --target dsh --dry-run  # 只看计划
-npx rev-skills uninstall --target dsh --global
-```
+源码安装器支持交互选择安装范围、全局/项目安装、预览和卸载。已发布的 `0.0.7-fix1` 不提供这一路线。
 
 适用场景：只想让技能在任意会话里可用，不需要独立的 agent 配置。代价是技能与预设的工具集、上下文预算混在一起。
 
@@ -50,7 +44,7 @@ npx rev-skills uninstall --target dsh --global
 
 - 预设显示 id（`config.id`）为 `rev-skills`，显示名「逆向工程（rev-skills）」，`order` 为 40；
 - 该预设自带的 `skill-filesystem` 实例用 `includeDefaultRoots: false`，即**该实例自身**不声明第 100–600 档的根，技能根完全由 `customSkillDirs` 指定；但 DSH 读取技能时会把这个预设层与全局层合并，所以项目/用户技能仍与会话可见（同名条目以更近的预设层为准），其他预设不受影响；
-- npm 包包含 `.claude/skills/` 与 `dsh.patch.yml`。如果解析到的是已安装包的技能目录，GitHub 上的改动不会更新这份副本，需要发布并升级包；如果命中本地工作区或外部技能根，需更新实际命中的目录，不必为此重发 npm 包。
+- 从当前源码打包会包含 `.claude/skills/` 与 `dsh.patch.yml`。如果解析到的是已安装包的技能目录，GitHub 上的改动不会更新这份副本，需要发布并升级包；如果命中本地工作区或外部技能根，需更新实际命中的目录，不必为此重发 npm 包。
 
 `customSkillDirs` 的解析顺序（取第一个通过校验的候选；校验 = 目录存在且其中至少有一个 `re-` 开头的条目）：
 
@@ -76,10 +70,9 @@ node bin/dsh.mjs preset uninstall [--profile-dir <dir>] [--apply]
 
 `preset install` / `preset uninstall` 默认是 dry-run，打印将要做的编辑；加 `--apply` 才写文件（写入前备份，卸载时存在备份则从备份还原）。
 
-安装这条路线最省事的方式是交给 DSH 自带的包管理器——它的目标参数既可以是 npm 包名（从 registry 装已发布版本），也可以是本地路径（`link:` / `file:` 规格）：
+DSH 包管理器接受本地 `link:` / `file:` 规格。已发布的 `0.0.7-fix1` 缺少预设补丁，不适用。
 
 ```bash
-dsh plugin --profile <profile> add rev-skills                  # registry 上的已发布版本
 dsh plugin --profile <profile> add link:/path/to/rev-skills    # 本地工作区（改补丁立即生效）
 ```
 
