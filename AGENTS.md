@@ -11,7 +11,7 @@
 ## 使用方式
 
 - 本机为 Claude Code/Gemini CLI/Cline/Codex：克隆仓库后 `npx rev-skills install --target <工具名>` 或直接引用 .claude/skills/ 目录
-- DeepSeek Harness：`npx rev-skills install --target dsh [--global|--project]` 装进 DSH 技能根；或用独立预设 `dsh plugin --profile <profile> add rev-skills` 或 `node bin/dsh.mjs preset install --apply`（bundle 即根包，补丁 `dsh.patch.yml`，为预设自带本库技能层、可用 `REV_SKILLS_DIR` 覆盖），见 docs/dsh-integration.md
+- DeepSeek Harness：npm `0.0.7-fix1` 不支持 `--target dsh`，也不包含独立预设。从 GitHub 检出后，运行 `node bin/install.mjs install --target dsh --project`（或用 `--global` 装进全局技能根）。如需自带技能层的独立预设，运行 `dsh plugin --profile <profile> add link:/path/to/rev-skills` 或在源码目录运行 `node bin/dsh.mjs preset install --apply`。根包即 bundle，补丁是 `dsh.patch.yml`；可用 `REV_SKILLS_DIR` 覆盖技能目录。见 [DSH 指南](docs/dsh-integration.md)。
 - Cursor/Copilot/Windsurf：`npx rev-skills install --target cursor` 等生成规则文件
 - 完整安装说明见 README.md
 
