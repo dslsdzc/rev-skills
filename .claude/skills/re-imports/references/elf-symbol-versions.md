@@ -14,3 +14,14 @@
 实测：自制 `libtoy.so` 同时导出 `scale@DEMO_1` 与 `scale@@DEMO_2`。同一客户端显式引用旧版、再普通链接一次，输出分别为 10 和 20。`readelf -VW` 显示旧版在客户端需求表是索引 4，在库定义表是索引 2；匹配依据是名称和版本，而非索引数值。
 
 参考：[LSB Symbol Versioning](https://refspecs.linuxfoundation.org/LSB_1.3.0/gLSB/gLSB/symversion.html) · [GNU readelf](https://sourceware.org/binutils/docs/binutils/readelf.html)。
+
+## 库里有函数，为什么不是动态接口
+
+1. **查两张表，分别回答两个问题。** 普通 `nm lib.so` 或 `readelf -sW` 可以看到内部名字；`readelf --dyn-syms -W` 查动态链接器使用的动态表。动态表也有 `UND` 导入，不能把每一项都算作导出。
+2. **绑定、可见性和定义分开。** 输入对象里的 `GLOBAL HIDDEN` 是全局绑定、不可从其他组件按名访问；不等于未定义。`PROTECTED` 则可以对外可见，但定义组件内部对它的引用绑定到本组件，不能当成 `HIDDEN`。以输出库的表为准。见 [ELF gABI：符号可见性](https://gabi.xinuos.com/elf/05-symtab.html#symbol-visibility)。
+3. **默认可见也可能被链接脚本收回。** GNU ld 版本脚本可以用 `global:`、`local:` 选定公开接口。输入对象是 `GLOBAL DEFAULT` 不能保证成品仍导出；核对实际链接脚本与成品动态表。见 [GNU ld VERSION](https://sourceware.org/binutils/docs/ld/VERSION.html)。
+4. **少了导出，不代表机器码被删。** 同名定义若还在普通符号表里，再查其节和内部调用；普通表被剥离时用同次链接的 map 或匹配的调试信息复核。不能仅凭 `.dynsym` 缺名字就断言功能移除。
+5. **接口匹配要一起核对版本和定义侧。** 先定位调用方需要的原始符号名及版本，再确认目标库有能匹配的动态定义；只看反修饰名可能把重载合起来。表里有匹配项说明库具备该接口，不证明现场最终加载或绑定到这份库。
+6. **用同一对象对照，定位是编译还是链接限制。** 自有样例保持对象不变，只改导出脚本；同时保存对象的符号表与两个成品的普通表、动态表。这样能区分“对象已标隐藏”和“原本默认可见，链接后被本地化”。
+
+实测：同一个 `lib.o` 里，`hidden` 是 `GLOBAL HIDDEN`，`internal` 和 `public_api` 是 `GLOBAL DEFAULT`。不加版本脚本时导出后二者；使用 `global: public_api; local: *;` 后，`internal` 仍在普通符号表里，但动态表只剩这三个函数中的 `public_api@@DEMO_1`。
