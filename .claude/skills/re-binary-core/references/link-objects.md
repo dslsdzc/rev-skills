@@ -41,3 +41,5 @@
 实测：LLD 19.1.7 链接同一组对象，`--icf=none` 时 `red` 和 `blue` 分别在 `0x1730`、`0x1740`；`--icf=all` 时两个名字都在 `0x1710`。日志确认 `.text.blue` 折叠到 `.text.red`，两个构建的样例结果相同。
 
 参考：[LLVM ld.lld 手册](https://github.com/llvm/llvm-project/blob/llvmorg-19.1.7/lld/docs/ld.lld.1)。
+
+若输入中多份定义的 COMDAT 组签名相同，用 [C++ 模板与 ELF COMDAT](../../re-cpp-abi/references/comdat.md) 找链接器保留的组；这和比较内容的 ICF 不同。
