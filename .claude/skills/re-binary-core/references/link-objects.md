@@ -26,3 +26,18 @@
 实测：样例库的 `both.o` 提供 `used` 和 `unused_in_member`，`other.o` 提供 `unused_member`。map 记录 `main.o` 引用 `used`，所以选入 `both.o`；回收日志另记 `.text.unused_in_member` 被删。没有选入 `other.o`，因此这两种“成品没有该函数”的原因不同。
 
 参考：[GNU ld 选项（链接 map、归档与节回收）](https://sourceware.org/binutils/docs/ld/Options.html) · [GNU ld KEEP](https://sourceware.org/binutils/docs/ld/Input-Section-Keep.html)。
+
+## 两个名字为什么指向同一地址
+
+相同代码折叠（ICF）让多个输入节共用一份输出代码。以 ELF LLD 为例：
+
+1. **先确认折叠发生在哪一阶段。** 对输入对象用 `readelf -sW` 和 `objdump -dr`，确认两个定义原本在不同输入节。若输入已经是别名或共享实现，不能把结果归因于链接器。
+2. **两次链接只改 ICF。** 用同一组对象分别链接 `--icf=none` 和 `--icf=all`，保留 `--print-icf-sections` 日志；验证时不同时改 LTO、节回收或剥离选项。这里的 `all` 用来做对照，不是发布建议；程序若依赖函数地址不同，启用它可能改变行为。
+3. **输出看两个名字，日志看节怎么合并。** 用 `nm -n` 核对成品中两个符号是否都存在，再从折叠日志确认保留的输入节和被折叠进来的节。日志写 `removing identical section` 时，不能当作“未引用而回收”。
+4. **输入字节相同也要核对引用。** 两段代码可以有相同的暂存指令字节，却带着不同重定位。比较时要带上引用目标和类型；未链接的字节相同，不能证明函数等价或一定能折叠。
+5. **报告区分符号数和物理入口数。** 两个名字同址时，保留名称、所属构建、输入节和输出地址。仅凭栈里一个地址无法选定其中一个名字；如需判断来自哪个调用点，用同版调用关系或已保存的运行记录核对。
+6. **没有同次链接记录就限制结论。** 同址也可能是显式别名或编译阶段合并。没找到输入对象和实际折叠日志时，可写“两个符号共享地址”，不写“已证实由 ICF 导致”。
+
+实测：LLD 19.1.7 链接同一组对象，`--icf=none` 时 `red` 和 `blue` 分别在 `0x1730`、`0x1740`；`--icf=all` 时两个名字都在 `0x1710`。日志确认 `.text.blue` 折叠到 `.text.red`，两个构建的样例结果相同。
+
+参考：[LLVM ld.lld 手册](https://github.com/llvm/llvm-project/blob/llvmorg-19.1.7/lld/docs/ld.lld.1)。
