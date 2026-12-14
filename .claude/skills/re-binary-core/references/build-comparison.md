@@ -19,3 +19,18 @@
 10. **行为对照写明覆盖范围。** 对自有构建用同一组输入分别核对返回值、输出和约定的副作用，把二进制映射结论与样例结果分开。一次输出相同不能证明函数等价。
 
 小例：两个 C 文件分别定义 `unsigned curve(unsigned x) { return x * 3u + 7u; }` 与调用 `curve((unsigned)argc)` 后打印结果的 `main`。GCC 的 `-O2 -g` 构建保留独立 `curve`；加 `-flto` 后独立入口消失，`main` 中仍能核对乘加和打印实参。两份可执行文件各传一个参数，输出都为 13；该结果只验证这个输入。
+
+## 符号在哪一步消失
+
+从同一次构建保留目标文件、链接完成但还未剥离的文件、最终发货文件，以及链接 map。逐对比较相邻阶段；从源码直接跳到发行包，通常只能确认“没找到名字”。
+
+| 第一次找不到的位置 | 下一步核对 |
+| --- | --- |
+| 对象文件里就没有独立符号 | 看对象里是否有 IR；若已有机器码，在调用方核对相应计算。能对应到指令才报告内联，否则先写“未找到独立定义”。 |
+| 归档里有，链接完成后没有 | 先看 map 有没有选入成员，再查节回收、COMDAT 或 ICF 的记录；[链接对象复核](link-objects.md)有各自的判据。 |
+| 链接完成时有，发货文件只少了名字 | 对照实际剥离或打包步骤、普通符号表和动态符号表。若要证明代码仍在，还要比对函数所在代码范围，不能只凭工具提示“已剥离”。 |
+| 普通表仍有定义，只有动态表没有 | 核对可见性和导出脚本；这时报告“未动态导出”，不报告“函数消失”。见 [ELF 动态导出](../../re-imports/references/elf-symbol-versions.md)。 |
+
+核对剥离前后的机器码时，按同版 ELF 的实际段节映射分别定位。可对副本使用 `objcopy --dump-section .text=before.bin linked linked.copy` 和 `objcopy --dump-section .text=after.bin shipped shipped.copy`，然后 `cmp before.bin after.bin`。这只证明所比的 `.text` 内容一致；代码在别的节则比较对应范围。见 [GNU strip](https://sourceware.org/binutils/docs/binutils/strip.html)、[GNU objcopy](https://sourceware.org/binutils/docs/binutils/objcopy.html)。
+
+实测三种情况在同一个 C 小程序里同时出现：`bump` 强制内联，`app.o` 就没有它的独立名字；`unused_entry` 在对象里有定义，链接器日志记录其输入节被回收；`keep` 在链接后仍有定义，`strip` 后名字消失，但前后 `.text` 逐字节一致。两份可执行文件的样例均正常退出。
