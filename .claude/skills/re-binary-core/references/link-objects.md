@@ -71,3 +71,13 @@
 实测：`main.o` 引用 `libA.a(start.o)`，后者引用 `libB.a(bridge.o)`，再由它引用 `libA.a(finish.o)`。GNU ld 下 `A B` 报缺 `finish`，`B A` 报缺 `bridge`；`A B A` 和把 `A B` 放在一个组里都通过。组的 map 确认了三条成员选择链。
 
 参考：[GNU ld 选项](https://sourceware.org/binutils/docs/ld/Options.html) · [ELF LLD：`--warn-backrefs`](https://lld.llvm.org/ELF/warn_backrefs.html)。
+
+## 薄归档能不能独立交付
+
+1. **扩展名不区分两种 `.a`。** GNU 普通归档开头为 `!<arch>\n`，薄归档为 `!<thin>\n`；优先用 `file` 或核对前 8 字节。普通归档内含成员内容，薄归档保存符号索引和对外部对象的引用。见 [GNU ar](https://sourceware.org/binutils/docs/binutils/ar.html)。
+2. **缺的是成员时，不要当成归档文件丢了。** 已确认 `.a` 存在却仍出现 `No such file or directory`，先试读取成员并看链接器是否指出 `archive(member)`。GNU 薄归档的成员路径相对于归档本身；切换工作目录不能补回缺失对象。即使 `ar t` 能列名字，也要核对每个所需对象的内容。
+3. **复制归档时同时核对路径和版本。** 只移动 `.a`、重新摆放目录或省略对象都可能打断引用。若要保留薄格式，携带完整的成员目录，并为引用的对象另记摘要；只给归档做哈希，不能证明外部成员没变。
+4. **交付单文件时用原始对象生成普通归档。** 从同次构建的成员对象，在新路径执行 `ar rcs libfull.a <对象...>`，不用 `T` 或 `--thin`。不能把薄归档改个名字就当普通归档；若原始成员缺失，不能靠归档索引还原。
+5. **在不依赖原构建目录的副本上验收。** 自有样例明确链接交付副本，保留工具报错和实际输入路径；不能用本地原目录中的同名库碰巧链接成功来代替交付验证。
+
+实测：普通归档单独复制后仍能链接；薄归档的同一个字节副本单独复制时报 `error opening thin archive member`，带上相对路径不变的 `obj/lib.o` 后才通过。
