@@ -13,3 +13,14 @@
 实测：自制 `app → libmid → libleaf`，两库都在 `lib/`。只有 `app` 的 `RUNPATH=$ORIGIN/lib` 时，报错缺 `libleaf`；给 `libmid` 加 `RUNPATH=$ORIGIN` 后，程序正确返回样例输出 7。用于对照的旧 `RPATH` 构建也能找到间接库。
 
 参考：[glibc ld.so(8)](https://man7.org/linux/man-pages/man8/ld.so.8.html) · [GNU ld 选项](https://sourceware.org/binutils/docs/ld/Options.html)。
+
+## 链接命令列了库，成品为什么没有 `DT_NEEDED`
+
+1. **区分构建输入和成品依赖。** 先确认实际传给链接器的是哪个文件，再用 `readelf -dW` 核对成品。若库的 `SONAME` 与文件名不同，按 `SONAME` 查，别只搜链接命令里写的文件名。
+2. **核对库出现时的 `--as-needed` 状态。** GNU ld 在此模式下按库出现的位置判断它是否满足所需的非弱未定义引用；后列的普通对象不会倒过来使之前的库变成必需。对共享库之间的引用另有条件，不能把规则缩成“整个链接命令里有引用就保留”。见 [GNU ld 选项](https://sourceware.org/binutils/docs/ld/Options.html)。
+3. **仅有弱引用不等于强依赖。** 用 `readelf -sW` 查引用方对象的 `Bind`、`Ndx`。如果只有 `WEAK UND`，即使候选库导出了它，也可能没有 `DT_NEEDED`。这里丢的是成品的直接依赖记录，不是静态库成员。
+4. **对照时固定输入，只改位置或选项。** 自有最小样例中，把库放到引用对象之后，或仅对这一个库用 `--no-as-needed` 做对照，再读输出标签。不要把关闭整次链接的 `as-needed` 当成默认修法；会把其他本不需要的库也留下。
+5. **没有直接标签不等于运行时不会加载。** 还应区分其他库的传递依赖和程序明确的运行时加载。查传递依赖时逐个读那些库的动态表；报告实际载入要有现场映射或加载记录。
+6. **先查有没有记录，再查去哪找。** 如果 `DT_NEEDED` 本来就没写，改 `RUNPATH` 不会生成它；如果标签存在但库找不到，再按上面的库搜索路径排查。
+
+实测：GNU ld 链接同一个 `libdemo_needed.so` 时，没有引用或仅有弱引用都未生成该库的 `DT_NEEDED`；库放在普通引用对象之后时会生成。仅对该库关闭 `--as-needed` 后，即使没有引用，标签也保留。
