@@ -58,3 +58,16 @@
 实测：可选函数 `optional_value` 的引用为 `WEAK UND`，程序在调用前检查是否为空。定义放在 `libtoy.a(optional.o)` 时，该成员未被选入，输出 0；直接链接同一个 `optional.o` 后，成品出现全局定义，输出 7。
 
 参考：[ELF gABI：Symbol Binding](https://gabi.xinuos.com/elf/05-symtab.html#symbol-binding)。
+
+## 库里有定义，为什么链接仍报未定义
+
+1. **先找引用方和候选定义。** 用 `nm -A` 或 `readelf -sW` 在输入对象和归档成员上对照原始符号名、绑定和节索引。库文件同名或反修饰后看起来相似，不代表定义匹配；`-lfoo` 也可能实际选中了 `.so`。先核对最终链接命令和输入路径。
+2. **GNU ld 按命令行位置搜索归档。** 普通对象在列出时参与链接；归档则只抽取能满足当时所需引用的成员。后面才出现的未定义引用不会自动让链接器回头扫描之前的归档。查看链接 map 的“哪个成员满足哪个引用”，不要只看 `LOAD` 行。
+3. **无环时先核对引用方是否在提供方之前。** 用同一组已编译的输入，只换顺序做对照；如果两种顺序都失败，保留各自报错的符号，确认是不是两个不同的依赖缺口。
+4. **有环时对照重复归档或最小链接组。** GNU ld 可重复列出所需归档，也可用 `--start-group` / `--end-group` 对组内归档反复搜索，直到不再产生新的未定义引用。组只圈实际互相依赖的归档；别用 `--whole-archive` 替代诊断，那会改变成员入选范围。
+5. **弱引用不足与顺序错误分开。** 如果唯一引用是 `WEAK UND`，换顺序或多扫一遍不会使它自动拉入成员；见上节。对照改动如果同时增加了普通引用，就不能把结果只归因于顺序。
+6. **先确认链接器再套规则。** ELF LLD 可以处理 GNU ld 会失败的某些反向归档引用；需要兼容 GNU ld 时，用实际目标链接器复验，或用 LLD 的 `--warn-backrefs` 辅助找反向依赖。
+
+实测：`main.o` 引用 `libA.a(start.o)`，后者引用 `libB.a(bridge.o)`，再由它引用 `libA.a(finish.o)`。GNU ld 下 `A B` 报缺 `finish`，`B A` 报缺 `bridge`；`A B A` 和把 `A B` 放在一个组里都通过。组的 map 确认了三条成员选择链。
+
+参考：[GNU ld 选项](https://sourceware.org/binutils/docs/ld/Options.html) · [ELF LLD：`--warn-backrefs`](https://lld.llvm.org/ELF/warn_backrefs.html)。
