@@ -34,3 +34,12 @@
 核对剥离前后的机器码时，按同版 ELF 的实际段节映射分别定位。可对副本使用 `objcopy --dump-section .text=before.bin linked linked.copy` 和 `objcopy --dump-section .text=after.bin shipped shipped.copy`，然后 `cmp before.bin after.bin`。这只证明所比的 `.text` 内容一致；代码在别的节则比较对应范围。见 [GNU strip](https://sourceware.org/binutils/docs/binutils/strip.html)、[GNU objcopy](https://sourceware.org/binutils/docs/binutils/objcopy.html)。
 
 实测三种情况在同一个 C 小程序里同时出现：`bump` 强制内联，`app.o` 就没有它的独立名字；`unused_entry` 在对象里有定义，链接器日志记录其输入节被回收；`keep` 在链接后仍有定义，`strip` 后名字消失，但前后 `.text` 逐字节一致。两份可执行文件的样例均正常退出。
+
+## 只换构建目录，目标文件也变了
+
+1. **先在两个目录受控重建。** 固定源码、工具链和编译参数，记录工作目录及传给编译器的源文件路径（相对或绝对），先比未链接的 `.o`。如果对象相同、最终产物不同，再查链接和打包。
+2. **分别检查调试路径和程序数据。** 用 `readelf --debug-dump=info --debug-dump=decodedline <对象>` 核对编译目录、源文件和行表；用 `objdump -s <对象>` 定位程序使用的路径字符串，它可能在独立的只读节。单凭 `strings` 看见绝对路径，不能判断去掉调试信息后路径是否还在；指令字节相同也不能证明程序使用的数据相同。
+3. **GCC 按路径来源选映射。** `-fdebug-prefix-map=旧根=新根` 改调试信息；`-fmacro-prefix-map=旧根=新根` 改 `__FILE__`、`__BASE_FILE__` 和 `__builtin_FILE()` 产生的路径；需要两类都改时用 `-ffile-prefix-map=旧根=新根`。宏路径如果会被打印或参与比较，映射后要测实际输出或行为。见 GCC [调试选项](https://gcc.gnu.org/onlinedocs/gcc/Debugging-Options.html)、[预处理选项](https://gcc.gnu.org/onlinedocs/gcc/Preprocessor-Options.html)和[通用选项](https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html)。
+4. **核对映射结果和源码定位。** 用 `cmp a/demo.o b/demo.o` 检查整份对象，再核对调试信息和程序输出。映射后 GDB 找不到源码时，用 `set substitute-path /src /实际源码根` 指回对应构建的源码。若对象仍不同，定位首个不同的节，再检查生成文件、显式写入的字符串或构建参数等其他输入。见 [GDB 源码查找](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Source-Path.html)。
+
+实测：用 GCC 14.2 在两个目录分别执行 `gcc -O2 -g -c "$PWD/demo.c" -o demo.o`，其中 `main` 调用 `puts(__FILE__)`。原始对象的 `.text.startup` 字节一致，但整份对象和运行输出不同。分别单加调试映射或宏映射时，另一处原始路径仍在；两边各自加 `-ffile-prefix-map="$PWD"=/src` 后，对象逐字节相同，输出均为 `/src/demo.c`。这个小例没有覆盖其他不可复现来源。
