@@ -21,3 +21,5 @@
 2. **文件范围与解压后范围分开。** gABI 压缩节的 `sh_size` 是文件里压缩节的总大小，节开头还存有压缩头；头里的 `ch_size`、`ch_addralign` 才是解压后的大小和对齐，`ch_type` 区分算法。行表解析、节内偏移及针对该节的重定位按解压后的内容解释，不直接加到压缩节的文件偏移。见 [ELF gABI：节与压缩头](https://gabi.xinuos.com/elf/03-sheader.html)。
 3. **在副本上区分压缩支持和行表解析。** 先用 `readelf --debug-dump=rawline,decodedline <原件>` 看能否解码；再用支持该算法的 `objcopy --decompress-debug-sections <原件> <副本>`，用同一个待排查工具读副本。只有副本能读时，优先查工具对 GNU/gABI 封装及 zlib/zstd 的支持；副本也失败时，再查调试文件是否配对、DWARF 版本及行表本身的问题。不要用改写过的副本替换原始符号文件：原来的 `.gnu_debuglink` CRC 是按原文件计算的。
 4. **比较行表用解码结果，比较发行件才用原始字节。** 对原件和副本分别解码，比较地址、文件、行列、序列边界等实际条目，忽略因节布局重写而变化的文件偏移。制作对照时，可用 GNU objcopy 的 `--compress-debug-sections=zlib-gabi` 或 `=zlib-gnu` 分别生成副本，再用 `readelf -SW` 确认目标节实际采用了哪种形式。整文件哈希不同，不能据此判断源码行映射不同。见 [GNU objcopy](https://sourceware.org/binutils/docs/binutils/objcopy.html)。
+
+实测：同一份 C 对象经 GNU objcopy 生成 gABI 和旧 GNU 两种 zlib 压缩副本；前者的 `.debug_line` 带 `C`，后者改名为 `.zdebug_line`。分别解压后，`readelf --debug-dump=decodedline` 的输出均与未压缩对象一致。

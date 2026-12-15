@@ -12,3 +12,11 @@
 8. **只对已核实的地址回填符号。** 用已知入口或另一条同模块的地址验证符号加载成功，再查目标地址。入口能解析而目标仍为 `??` 时，回查该地址是否在映射内、调试信息是否覆盖该范围；不整批套用附近函数名。
 
 实测：GNU Binutils 2.44 对无 Build ID 的自制 ELF，`.gnu_debuglink` 找到正确的 `.debug` 时能返回 `main` 的源码行；移走文件或换为同名、CRC 不符的另一次构建后，返回 `??:0`。另用 GCC 的 `-gdwarf-5 -gsplit-dwarf` 构建样例，核对了 skeleton 与 `.dwo` 的 DWO ID 一致。
+
+
+### 有行号，但看不到局部变量或类型
+
+- **行表可用不代表 Split DWARF 齐全。** 用 `readelf -wN -wL <主文件或匹配的独立调试文件>` 单独验行表；再用 `readelf -wN -wi <文件>` 检查骨架单元。主文件能给出文件和行号时，变量、类型等信息仍可能在 `.dwo` 里。排查时把“行号可用”和“完整调试信息缺失”分开记。
+- **找到同名文件后，逐单元核对 ID。** 对 DWARF 5，用同样的 `readelf -wN -wi <候选.dwo>` 读 split 单元头的 DWO ID，与主文件里对应骨架单元比对；`-wN` 避免把自动跟进的文件输出误认成当前文件。若读的是多编译单元的 `.dwp`，用 `readelf --debug-dump=cu_index <候选.dwp>` 核对该单元的签名，不因为包能打开就判定目标单元在里面。参见 [DWARF 5](https://dwarfstd.org/doc/DWARF5.pdf) 的分离调试信息与包索引章节。
+
+对照：GCC `-gdwarf-5 -gsplit-dwarf -O0` 编译后再链接，移走 `demo.dwo`，GNU `addr2line` 仍从可执行文件解析了 `main` 的行号。换入另一次构建的同名 `demo.dwo` 后，骨架单元与候选文件的 DWO ID 不同。
