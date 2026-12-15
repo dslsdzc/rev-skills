@@ -24,3 +24,14 @@
 实测：GCC 14.2 把返回 `sizeof(void *)` 的函数编成三个对象，常量分别为 4、4、8。GNU ld 的 `elf32_x86_64` 仿真能对 x32 对象做 `-r`，但拒绝 i386 对象；`elf_x86_64` 拒绝同一个 x32 对象。另将二参减法分别用 `-m64 -mabi=sysv` 和 `-m64 -mabi=ms` 编译，两个 ELF 头相同，但取参分别用 `edi/esi` 和 `ecx/edx`。
 
 参考：[GCC x86 选项](https://gcc.gnu.org/onlinedocs/gcc/x86-Options.html) · [GNU ld 选项](https://sourceware.org/binutils/docs/ld/Options.html) · [GNU readelf](https://sourceware.org/binutils/docs/binutils/readelf.html)。
+
+## 部分链接后，怎么追回原对象
+
+1. **先确认产物仍是 `ET_REL`。** GNU ld 的 `ld -r -Map=partial.map a.o b.o -o partial.o` 会合并部分输入节并生成仍可链接的对象。用 `readelf -hW` 验证类型。即使一个原先的 `UND` 符号已经有定义，调用的重定位仍可能留给最终链接处理；用 `readelf -sW` 和 `readelf -rW` 分别核对。
+2. **用当次 map 找输入节落点。** 查“输入对象 + 输入节”在聚合节里的起点。同一段未经改写的字节可用“输入节落点 + 原节内偏移”换算；遇到折叠、丢弃或内容重写则重新核对符号和字节。没有当次 map 时，不能仅凭输出节名把范围归给某个输入对象。
+3. **一起比重定位位置、目标和加数。** 输入节拼接后，写入位置和节符号引用的加数都可能变化。用 `objdump -dr` 和 `readelf -rW` 先定位输出的引用，再沿 map 查回输入；看到加数变化不能单独判定引用改了目标。
+4. **同名局部符号按来源与偏移区分。** 查询 `readelf -sW` 的绑定、节索引和节内偏移，再与 map 对照。多个 `LOCAL` 同名不等于重定义，也不能把它们合成一个对象。若构建还会做最终链接，另外保留最终链接 map，不混用两阶段的坐标。
+
+实测：两个 C 对象各有名为 `value` 的静态变量；经 `ld -r` 后，两者都在输出 `.data`，但偏移为 0 和 4。第二个对象的数据引用从 `.data - 4` 变成输出的 `.data + 0`，仍指向它原来的变量。另一条调用的 `next` 从 `UND` 变成已定义，调用重定位仍在。最终成品运行验证了两变量之和为 10。
+
+参考：[GNU ld 的 `-r` 与链接 map](https://sourceware.org/binutils/docs/ld/Options.html)。
