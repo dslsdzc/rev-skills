@@ -14,3 +14,10 @@
 实测：GCC `-O2 -gdwarf-5 -c` 编译 `process(x)`，先内联 `scale(x)=x*3+7` 再异或 5。`decodedline` 在 .text 偏移 0 列了多行；`objdump -dl` 显示偏移 0 只有一条乘加用的 `lea`，异或在偏移 4。`addr2line -e toy.o -f -i 0` 返回 `scale` 内执行行和 `process` 调用行；这是同一机器位置的两个源码上下文。
 
 参考：[DWARF 5 §6.2 行号程序](https://dwarfstd.org/doc/DWARF5.pdf#page=166) · [LLVM 符号化](https://llvm.org/docs/CommandGuide/llvm-symbolizer.html#options) · [GDB 源码路径](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Source-Path.html)。
+
+## 行表还在，但调试工具不认
+
+1. **先识别调试节的存储形式。** 对包含调试信息的 ELF（也可能是独立调试文件）执行 `readelf -SW <文件>`。普通 `.debug_line` 没有压缩标志；gABI 压缩仍名为 `.debug_line`，带 `C`（`SHF_COMPRESSED`）；旧 GNU 形式通常叫 `.zdebug_line`。仅检索 `.debug_line` 会漏掉旧形式，仅凭节名也分不出普通和 gABI 压缩。
+2. **文件范围与解压后范围分开。** gABI 压缩节的 `sh_size` 是文件里压缩节的总大小，节开头还存有压缩头；头里的 `ch_size`、`ch_addralign` 才是解压后的大小和对齐，`ch_type` 区分算法。行表解析、节内偏移及针对该节的重定位按解压后的内容解释，不直接加到压缩节的文件偏移。见 [ELF gABI：节与压缩头](https://gabi.xinuos.com/elf/03-sheader.html)。
+3. **在副本上区分压缩支持和行表解析。** 先用 `readelf --debug-dump=rawline,decodedline <原件>` 看能否解码；再用支持该算法的 `objcopy --decompress-debug-sections <原件> <副本>`，用同一个待排查工具读副本。只有副本能读时，优先查工具对 GNU/gABI 封装及 zlib/zstd 的支持；副本也失败时，再查调试文件是否配对、DWARF 版本及行表本身的问题。不要用改写过的副本替换原始符号文件：原来的 `.gnu_debuglink` CRC 是按原文件计算的。
+4. **比较行表用解码结果，比较发行件才用原始字节。** 对原件和副本分别解码，比较地址、文件、行列、序列边界等实际条目，忽略因节布局重写而变化的文件偏移。制作对照时，可用 GNU objcopy 的 `--compress-debug-sections=zlib-gabi` 或 `=zlib-gnu` 分别生成副本，再用 `readelf -SW` 确认目标节实际采用了哪种形式。整文件哈希不同，不能据此判断源码行映射不同。见 [GNU objcopy](https://sourceware.org/binutils/docs/binutils/objcopy.html)。
