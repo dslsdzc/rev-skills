@@ -29,6 +29,14 @@
 - **巨大 pcap 卡死**：几十 GB 的抓包可能使 GUI 无响应——capinfos → 统计 → 子集三步走（见 [[commands]] 序列 3）
 - **半路抓包缺握手**：缺握手不能证明 TCP 会话从未建立；只按抓到的完整段重建，不补造初始状态。需要判断握手是否失败时，找时间窗更完整的原始记录。
 
+### 对齐 pcapng 时间戳
+
+- **查对应接口**：Enhanced Packet Block（EPB）的接口编号只在当前 Section 有效，遇到新的 Section Header Block（SHB）按其字节序重读，接口从 0 重新编号。保留帧号、Section、接口编号和时间列：`tshark -n -r original.pcapng -T fields -e frame.number -e frame.section_number -e frame.interface_id -e frame.time_epoch`。旧版没有 `frame.section_number` 时，分段检查原始块，别把接口编号当全文件唯一键。
+- **换算原始计数**：按对应 Interface Description Block（IDB）换算：`epoch 秒 = ((高32位 << 32) | 低32位) / 每秒计数 + if_tsoffset`。两半组成一个无符号计数，不是秒和微秒。缺 `if_tsresol` 时每秒 10⁶；最高位为 0 时每秒 10^n，为 1 时每秒 2^n，n 取低 7 位。`if_tsoffset` 是有符号秒数，缺省 0。例：计数 1,500,000 在微秒接口是 1.5 s，在纳秒接口是 0.0015 s；`if_tsresol=0x8a`、计数 1536、偏移 +2 s 得 3.5 s。
+- **区分解码和校时**：对原始计数保留整数或有理数，别先转浮点再比较亚微秒差；对已解码的 `frame.time_epoch` 不要重复应用 IDB 偏移。Simple Packet Block 没有时间戳，留空，不填 0 或沿用上一帧。单位和偏移解析正确也不能证明多台采集机同步；跨源先后需要同一可识别事件或已知同步误差，无法校准时分别报告各源时间线。
+
+见 [pcapng 草案 §4.2–4.4](https://datatracker.ietf.org/doc/html/draft-ietf-opsawg-pcapng-06#section-4.2) 和 [Wireshark 帧字段](https://www.wireshark.org/docs/dfref/f/frame.html)。
+
 ### 离线切分、合并与复核
 
 - **包序和时间序分开记录**：`capinfos -a -e -o original.pcapng` 分别给最早时间、最晚时间、包序是否按时钟排列。文件首尾帧不一定就是时间窗两端；时间倒序先保留原始帧号和接口，不直接重排原件。见 [capinfos](https://www.wireshark.org/docs/man-pages/capinfos.html)。
