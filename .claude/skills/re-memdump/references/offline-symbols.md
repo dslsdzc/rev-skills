@@ -20,3 +20,13 @@
 - **找到同名文件后，逐单元核对 ID。** 对 DWARF 5，用同样的 `readelf -wN -wi <候选.dwo>` 读 split 单元头的 DWO ID，与主文件里对应骨架单元比对；`-wN` 避免把自动跟进的文件输出误认成当前文件。若读的是多编译单元的 `.dwp`，用 `readelf --debug-dump=cu_index <候选.dwp>` 核对该单元的签名，不因为包能打开就判定目标单元在里面。参见 [DWARF 5](https://dwarfstd.org/doc/DWARF5.pdf) 的分离调试信息与包索引章节。
 
 对照：GCC `-gdwarf-5 -gsplit-dwarf -O0` 编译后再链接，移走 `demo.dwo`，GNU `addr2line` 仍从可执行文件解析了 `main` 的行号。换入另一次构建的同名 `demo.dwo` 后，骨架单元与候选文件的 DWO ID 不同。
+
+### 没有帧指针时，先查栈展开规则
+
+1. **符号化和展开分别查。** 调试行号有无与能否找到上一帧是两件事；省略帧指针后仍可能有 DWARF 调用帧信息（CFI）。用 `readelf -SW <同版 ELF>` 查 `.eh_frame`、`.debug_frame`；再用 `readelf --debug-dump=frames-interp <文件>` 查覆盖目标地址的 FDE。只看到节名或 `.eh_frame_hdr`，还不能确认目标函数有规则。
+2. **按当前 PC 选规则，不拿入口算整帧。** 先将现场 PC 换成同版 ELF 地址，找覆盖该点的 FDE 和对应行（也要读 CIE 给出的初始规则）。在解读返回地址形成的上层帧时，遵循展开器对调用点和信号帧的处理，不对所有帧机械减一。用 `objdump -d` 对照栈指针调整前后的规则变化。
+3. **展开规则仍需要现场数据。** CFA 是规则定义的基准地址，不必等于帧指针；例如表里的 `c-8` 表示从 CFA 减 8 的内存位置恢复寄存器。若目标寄存器或该段栈内存没采到，记录首次无法恢复的帧与缺失数据，别把扫描到的疑似返回地址填成确定调用链。
+
+实测：GCC 在 x86-64 上用 `-O2 -g -fomit-frame-pointer -fasynchronous-unwind-tables` 编译自制 C 程序，再用 `strip --strip-debug` 生成副本。`report` 没有建立帧指针，栈调整前后的 CFA 分别为 `rsp+8`、`rsp+32` 和恢复后的 `rsp+8`。同条件构建的 `_Unwind_Backtrace` 对照仍返回落在 `report` 和 `main` 符号范围内的地址。
+
+参考：[DWARF 5 §6.4 调用帧信息](https://dwarfstd.org/doc/DWARF5.pdf) · [GCC 展开表选项](https://gcc.gnu.org/onlinedocs/gcc/Code-Gen-Options.html) · [GNU readelf](https://sourceware.org/binutils/docs/binutils/readelf.html)。
