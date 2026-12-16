@@ -38,6 +38,25 @@ sha256sum --check --strict trusted.sha256
 - **硬链接不要只按路径计数**：在同一个挂载视图中，用 GNU `stat -c '%d:%i %h %n' -- 文件` 记录设备号、inode、链接数与路径。两个路径的设备号和 inode 都相同，才按同一对象记录；分别拷贝可能让副本丢掉这个关系。见 [GNU stat](https://www.gnu.org/software/coreutils/manual/html_node/stat-invocation.html)。
 - **reflink 副本不算独立介质备份**：CoW 克隆起初共享存储块，独立文件名与独立摘要都不能抵御共享块的底层故障。reflink 可用作工作副本；需要独立备份时另存到独立介质后复核。见 [GNU cp 的 reflink 说明](https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html)。
 
+## SQLite 复合外键没有 rowid 时怎么定位
+
+在已核验的工作副本上，先用 `PRAGMA foreign_key_check(child);` 确认哪条约束出错，再用 `PRAGMA foreign_key_list(child);` 按外键编号和列顺序找全父子列。示例中的子表是 `WITHOUT ROWID`，主键为 `id`，外键 `(a,b)` 对应父表同名列；实际子表若有复合主键，返回全部主键列。
+
+```sql
+SELECT c.id
+FROM child AS c
+WHERE c.a IS NOT NULL AND c.b IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM parent AS p WHERE p.a = +c.a AND p.b = +c.b
+  );
+```
+
+SQLite 外键允许任一子键分量为 NULL，所以每列都要先排除 NULL。比较采用父键的类型亲和性和排序规则：父列放在等号左侧，子列的一元 `+` 去掉表达式的类型亲和性，不改变值。两边直接用列比较可能用子列的数值亲和性，把父表文本 `'01'` 和子表整数 `1` 错当匹配。最后按同一约束核对查出的行数与 `foreign_key_check` 报出的违规数；数量不符先查列映射和比较条件。
+
+实测 SQLite 3.55.0：四行样本含数值转换陷阱、部分 NULL、合法匹配和缺父行；检查报两条无 rowid 的违规。上面的查询定位第 1、4 行；去掉一元 `+` 漏掉第 1 行，去掉非空条件则误报第 2 行。
+
+参考：[SQLite 外键比较规则](https://sqlite.org/foreignkeys.html#fk_basics) · [SQLite 表达式亲和性](https://sqlite.org/datatype3.html#affinity_of_expressions)。
+
 ## 用逻辑扇区大小换算偏移
 
 `mmls` 的 Start 和 Sleuth Kit 的 `-o` 用扇区；loop 的偏移用字节。裸镜像通常不带源设备的扇区大小，优先查采集记录，不用工具默认的 512 当证据。假设逻辑扇区为 4096 字节、Start 为 256，字节偏移为 1,048,576 而不是 131,072。向各 Sleuth Kit 命令传同一个 `-b` 值；不知道扇区大小时，记录不确定性，不按猜测所得的偏移写结论。

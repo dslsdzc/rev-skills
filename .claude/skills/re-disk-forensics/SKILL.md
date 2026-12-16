@@ -83,7 +83,7 @@ capabilities: [disk-forensics]
 
 - **活库与快照验收**：能访问活库时，用 [SQLite Online Backup API](https://sqlite.org/backup.html) 生成一致快照；不要分别从仍在写入的目录复制主库与 WAL。若要保留原始 WAL 帧，仍需用同一文件系统快照保留主库与 WAL；逻辑备份不保留原始 WAL。对副本运行 `PRAGMA integrity_check;` 检查结构，有外键时再跑 `PRAGMA foreign_key_check;`；结构通过也不能替代上面的已知记录检查。见 [SQLite PRAGMA](https://sqlite.org/pragma.html#pragma_integrity_check)。
 
-- **SQLite 检查结果按范围记录**：`PRAGMA quick_check;` 适合初筛，跳过 UNIQUE 检查及索引与表内容的一致性检查；需要核对这些时跑 `integrity_check`。两者的 `ok` 都不涵盖外键；用 `foreign_key_check` 查子表、子行 rowid、父表、外键编号，最后一列对应 `foreign_key_list(子表)` 的编号。子表是 `WITHOUT ROWID` 时第二列为 NULL，按外键定义和子表主键查询孤儿记录，别用 NULL 当行号。实测同一份含孤儿记录的库，前两项都返回 `ok`，外键检查分别报出普通表的 rowid 和无 rowid 表的 NULL。见 [SQLite PRAGMA](https://sqlite.org/pragma.html#pragma_foreign_key_check)。
+- **SQLite 检查结果按范围记录**：`PRAGMA quick_check;` 适合初筛，跳过 UNIQUE 检查及索引与表内容的一致性检查；需要核对这些时跑 `integrity_check`。两者的 `ok` 都不涵盖外键；用 `foreign_key_check` 查子表、子行 rowid、父表、外键编号，最后一列对应 `foreign_key_list(子表)` 的编号。子表是 `WITHOUT ROWID` 时第二列为 NULL，按[复合外键定位](references/evidence-integrity.md#sqlite-复合外键没有-rowid-时怎么定位)查子表主键，别用 NULL 当行号。实测同一份含孤儿记录的库，前两项都返回 `ok`，外键检查分别报出普通表的 rowid 和无 rowid 表的 NULL。见 [SQLite PRAGMA](https://sqlite.org/pragma.html#pragma_foreign_key_check)。
 
 - **只读打开 WAL 库失败**：SQLite 3.22.0 起，已有可读的 `-wal`、`-shm`，或可在目录创建它们，或库确实不可变时，才可按相应条件只读打开 WAL 库。保留封存件；把配对文件放在独立副本目录验证。不要把 `immutable=1` 用于仍会更新的库：SQLite 会跳过锁与变更检测。见 [SQLite WAL](https://sqlite.org/wal.html#read_only_databases)和 [URI 参数](https://sqlite.org/uri.html)。
 - **SQLite 结构**：页头（page header 字段）、btree 页（interior/leaf 类型）、记录格式（varint 长度编码 / 类型码）、溢出页（大字段跨页）
