@@ -22,6 +22,16 @@ sha256sum --check --strict trusted.sha256
 - **整批交接校验**：先审可信清单中的路径和应交付文件数，确认都在工作目录内再校验。`--strict` 让 GNU 校验器在遇到格式错误时返回失败；不要用 `--ignore-missing` 掩盖漏交，也不要把少数文件通过当作清单覆盖齐全。见 [GNU 校验选项](https://www.gnu.org/software/coreutils/manual/html_node/cksum-common-options.html)。
 - **稀疏镜像大小**：GNU `stat -c '%s %b %B' evidence.dd` 分别给逻辑字节数、已分配块数、块单位；稀疏副本占用空间可变，孔洞读取为零。对照的是逻辑长度与逻辑字节流摘要；若采集报告另标未读范围，摘要相同也不能证明那些零来自源盘。见 [GNU stat](https://www.gnu.org/software/coreutils/manual/html_node/stat-invocation.html)。
 
+### 稀疏镜像的复制与交接
+
+- **复制前按逻辑长度预留空间。** 目标文件系统或传输工具不保留孔洞时，副本可能占满整个逻辑长度。GNU `cp --reflink=never --sparse=always -- 原件.dd 工作副本.dd` 可在支持稀疏文件的目标上把足够长的零段存成孔洞；源码或采集记录没有指明的孔洞语义不会因此恢复。用前述 `stat` 分别检查长度和分配量，再核对可信的镜像摘要。
+- **归档要在接收端验解包结果。** 用 GNU tar 交接已核验的稀疏文件，可用 `tar --sparse --format=pax -cf image.tar evidence.dd`，在支持 GNU 稀疏扩展的接收端解到新的工作目录。先作小样往返，确认接收端的工具和目标文件系统能恢复逻辑字节；要保留稀疏占用时，再检查分配量。归档和解出的镜像分别校验，不拿 tar 的摘要替代镜像原摘要。
+- **哈希只覆盖逻辑字节。** 若还需保留原文件的分配布局，将该布局作为单独证据记录，不能依赖 `--sparse=always` 复刻：逻辑上同为零的区段可从已分配块变成孔洞。原镜像有未读、重试或补零区域时，交接仍需配套采集记录或 mapfile。
+
+实测：自制 16 MiB 镜像在测试文件系统只占 4 KiB；GNU `cp --reflink=never --sparse=never` 的副本占 16 MiB，GNU tar 稀疏归档解包后仍只占 4 KiB。两份副本的逻辑长度、SHA-256 和逐字节比对结果都与原件一致。
+
+参考：[GNU cp 的稀疏选项](https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html) · [GNU tar 的稀疏文件说明](https://www.gnu.org/software/tar/manual/html_node/sparse.html)。
+
 ### 目录副本验收
 
 - **`cp -a` 成功也要检查元数据**：GNU `cp -a` 尽量保留属主、模式、时间和链接；某些扩展属性或 SELinux 上下文保留失败不会令它报错退出。需要这些证据时，从源与副本分别记录 ACL、扩展属性和属主，并说明目标文件系统不支持的项目。见 [GNU cp](https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html)。
