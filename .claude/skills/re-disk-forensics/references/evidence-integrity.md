@@ -38,6 +38,14 @@ sha256sum --check --strict trusted.sha256
 - **硬链接不要只按路径计数**：在同一个挂载视图中，用 GNU `stat -c '%d:%i %h %n' -- 文件` 记录设备号、inode、链接数与路径。两个路径的设备号和 inode 都相同，才按同一对象记录；分别拷贝可能让副本丢掉这个关系。见 [GNU stat](https://www.gnu.org/software/coreutils/manual/html_node/stat-invocation.html)。
 - **reflink 副本不算独立介质备份**：CoW 克隆起初共享存储块，独立文件名与独立摘要都不能抵御共享块的底层故障。reflink 可用作工作副本；需要独立备份时另存到独立介质后复核。见 [GNU cp 的 reflink 说明](https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html)。
 
+### 副本的时间戳不能替代源记录
+
+- **内容和时间戳分开验收。** GNU `cp -p` 的时间戳保留范围是 atime 和 mtime。用 `TZ=UTC stat -c '%n %d:%i birth=%w atime=%x mtime=%y ctime=%z' -- 文件` 分别记录来源及副本；`birth=-` 表示未报告创建时间。新副本的 birth 和 ctime 不能用于还原原件的时间线，即使 mtime 和 SHA-256 相同。
+- **先记录元数据，再读内容。** 对已封存镜像或只读快照，优先从其中提取原始文件元数据；若只能检查活文件，先记录时间戳和采集方式，再做读取或哈希，标注访问时间可能被采集本身影响。目标是保持证据不变时，不在源上重设时间戳。
+- **ctime 单独变化时先查元数据操作。** 实测在 Linux 上，`cp -p` 创建的新文件与源逐字节相同且 mtime 一致，但 inode、birth 和 ctime 不同。在测试副本上改权限又改变了 ctime，内容和 mtime 仍相同；采集时读源也观察到了 atime 更新。仅凭 ctime 变化不能判定有人改过文件内容。
+
+参考：[GNU cp 的保留属性](https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html) · [GNU stat 的时间戳字段](https://www.gnu.org/software/coreutils/manual/html_node/stat-invocation.html)。
+
 ## SQLite 复合外键没有 rowid 时怎么定位
 
 在已核验的工作副本上，先用 `PRAGMA foreign_key_check(child);` 确认哪条约束出错，再用 `PRAGMA foreign_key_list(child);` 按外键编号和列顺序找全父子列。示例中的子表是 `WITHOUT ROWID`，主键为 `id`，外键 `(a,b)` 对应父表同名列；实际子表若有复合主键，返回全部主键列。
