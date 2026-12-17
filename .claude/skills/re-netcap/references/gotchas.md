@@ -39,6 +39,7 @@
 
 ### 离线切分、合并与复核
 
+- **导出旧式 pcap 会丢采集上下文**：输出格式用 `editcap -F` 查本机支持项；目标工具支持纳秒时可用 `editcap -F nsecpcap original.pcapng copy.pcap`。微秒 pcap 中，原本相隔 1 ns 的两帧可能得到相同时间戳；纳秒 pcap 仍只有一个文件级 LinkType，没有逐包接口编号、注释或接口丢包统计。输入含不同链路类型时，按采集接口或封装分别导出；`editcap -T` 只改封装标记，不改包头字节。保留 pcapng 原件，复读副本核对包数、封装、时间精度和关键帧；需要按采集点追溯时另存接口到副本的对应关系。见 [pcap 草案 §4–5](https://datatracker.ietf.org/doc/html/draft-ietf-opsawg-pcap-09#section-4) 和 [editcap](https://www.wireshark.org/docs/man-pages/editcap.html)。
 - **包序和时间序分开记录**：`capinfos -a -e -o original.pcapng` 分别给最早时间、最晚时间、包序是否按时钟排列。文件首尾帧不一定就是时间窗两端；时间倒序先保留原始帧号和接口，不直接重排原件。见 [capinfos](https://www.wireshark.org/docs/man-pages/capinfos.html)。
 - **合并前校准各采集时钟**：`mergecap` 默认按时间合并，并假设每份输入内的包已按时间排序；`-a` 则按输入顺序拼接，没做时钟校正。输入时钟偏差尚不明确时，保留各源的时间线和不确定范围，不能用合并帧序断定跨源先后。
 - **别让合并吞掉来源差异**：需保留各输入的接口描述时，输出 pcapng 可用 `mergecap -I none -w merged.pcapng a.pcapng b.pcapng`，并另外保存「输入文件 → 采集点」映射。输出接口号可能重编，不能拿它直接回查输入。见 [mergecap](https://www.wireshark.org/docs/man-pages/mergecap.html)。
