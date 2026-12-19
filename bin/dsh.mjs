@@ -18,7 +18,7 @@
 // 诚实边界：本文件只按下方 DSH_CHECKS 列出的规则做**行级**判定，不做完整 YAML 校验
 // （DSH 内部用完整 YAML 解析器）。`--json` 的 checks 字段逐条列出实际做了哪些检查。
 
-import { readFileSync, writeFileSync, copyFileSync, existsSync, readdirSync, renameSync, statSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, copyFileSync, existsSync, realpathSync, readdirSync, renameSync, statSync, rmSync } from 'node:fs';
 import { join, dirname, resolve, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
@@ -681,7 +681,9 @@ function main(argv) {
   return 1;
 }
 
-if (process.argv[1] && process.argv[1].endsWith('dsh.mjs')) {
+// npm links the public command name to this file on POSIX.
+if (process.argv[1] && existsSync(process.argv[1]) &&
+    realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try { process.exitCode = main(process.argv.slice(2)); }
   catch (e) { console.error(`ERROR: ${e.message}`); process.exitCode = 1; }
 }

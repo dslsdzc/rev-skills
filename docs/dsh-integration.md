@@ -168,4 +168,4 @@ YAML 本身按换行解析，DSH 允许分界行尾带 CR；本库的 frontmatte
 
 版本号不再有第二处：bundle 就是根包，根 `package.json` 的 `version` 与 `.claude-plugin/marketplace.json` 成对即可。
 
-发布流程与其他宿主一致：`npm test` 通过 → git tag → npm publish → 同步 `package.json` 与 `.claude-plugin/marketplace.json` 的版本号。
+发布前先同步根 `package.json` 和 `.claude-plugin/marketplace.json` 的版本号，再对准备打标签的提交运行 `npm test` 和 `npm pack --ignore-scripts`。从空目录安装生成的 `.tgz`，运行包内的 `rev-skills install --target dsh --project --dry-run`，确认能发现技能，并检查包内有 `dsh.patch.yml`。确认旧版可升级及其他宿主所需的检查后，给同一个提交打标签；发布时用 `npm publish <已验证的.tgz>`，不要从工作目录重新打包。

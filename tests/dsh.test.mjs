@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, mkdtempSync, symlinkSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
@@ -514,4 +514,23 @@ test('CLI preset install/uninstall：profile 不可读时退出 1 且不产生�
     assert.match(r.stderr, /不存在/);
     assert.deepEqual(readdirSync(empty), []);
   });
+});
+
+test('npm-style bin symlinks invoke both public commands', { skip: process.platform === 'win32' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rev-skills-bin-'));
+  try {
+    for (const [bin, script, args, output] of [
+      ['rev-skills', 'install.mjs', ['install', '--target', 'dsh', '--project', '--dry-run'], /\[dsh\] plan: \d+ skills/],
+      ['rev-skills-dsh', 'dsh.mjs', ['preset', 'spec'], /dsh\.patch\.yml/],
+    ]) {
+      const entry = join(dir, bin);
+      symlinkSync(join(REPO, 'bin', script), entry);
+      const result = spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8', cwd: dir });
+      assert.equal(result.status, 0, result.stderr || String(result.error));
+      assert.match(result.stdout, output);
+    }
+    assert.equal(existsSync(join(dir, '.dsh')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

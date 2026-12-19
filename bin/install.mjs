@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // bin/install.mjs — rev-skills 多工具安装器
-import { cpSync, rmSync, symlinkSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { cpSync, rmSync, symlinkSync, existsSync, realpathSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
@@ -125,6 +125,8 @@ async function main() {
   }
 }
 
-if (process.argv[1] && process.argv[1].endsWith('install.mjs')) {
+// npm links the public command name to this file on POSIX.
+if (process.argv[1] && existsSync(process.argv[1]) &&
+    realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   main().catch(e => { console.error(`ERROR: ${e.message}`); process.exit(1); });
 }
