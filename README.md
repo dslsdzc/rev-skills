@@ -10,12 +10,14 @@
 
 ## 安装
 
-安装器需要 Node.js 22 或更新版本。
+安装器需要 Node.js 22 或更新版本。npm 的 `0.0.7-fix1` 在通过符号链接启动时可能无输出、也没有安装技能。目前请从 GitHub 源码运行安装器。
 
 ```bash
-npx rev-skills install             # 交互式安装，默认 Claude Code
-npx rev-skills install --dry-run   # 预览，不写文件
-npx rev-skills uninstall
+# 在要安装技能的项目目录执行
+git clone https://github.com/dslsdzc/rev-skills.git
+node rev-skills/bin/install.mjs install --project --dry-run
+node rev-skills/bin/install.mjs install --project
+# node rev-skills/bin/install.mjs uninstall --project
 ```
 
 用 `--global` 或 `--project` 指定范围。Cline、Cursor、Copilot、Windsurf 只支持项目安装。其他宿主用 `--target <值>`：
