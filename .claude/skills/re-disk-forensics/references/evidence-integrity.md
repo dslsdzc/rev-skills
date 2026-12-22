@@ -32,6 +32,16 @@ sha256sum --check --strict trusted.sha256
 
 参考：[GNU cp 的稀疏选项](https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html) · [GNU tar 的稀疏文件说明](https://www.gnu.org/software/tar/manual/html_node/sparse.html)。
 
+### gzip 压缩证据的解码校验
+
+- gzip 可连续存放多个 member。每个 member 的 CRC32 和 ISIZE 只描述自己的解压内容，且 ISIZE 是长度对 2³² 取模后的值。GNU `gzip -lv` 的解压长度和 CRC 只对应最后一个 member，不能作为整份镜像长度或完整性证明。
+- 在已核验副本上，用 `gzip -t evidence.dd.gz` 检查压缩流。需要总逻辑长度时，在设定 CPU、时间和磁盘配额的环境中用 Bash 的 `set -o pipefail; gzip -cd evidence.dd.gz | wc -c`，必须同时检查管道退出状态。压缩流末尾缺失时，解码器可能已经输出全部字节，却没有验证末尾校验值。容器 SHA-256 与解压数据流的参考 SHA-256 分开核验。
+- 自行实现解析器时，小型已知样本的 Python `gzip.decompress(data)` 支持多 member；`zlib.decompress(data, wbits=31)` 只返回第一个。流式处理用 `zlib.decompressobj(wbits=31)`，对每个 member 确认 `eof`，并用新解码器处理 `unused_data` 中的后续 member；达到输出限额留下的 `unconsumed_tail` 仍属于当前解码任务。未到 EOF、超限或 CRC 校验失败均不得报告完整解码。严格按 RFC 1952 验收时，member 之外的尾部字节另行记录；GNU gzip 和 Python gzip 可接受尾部零填充，解码成功不代表容器严格符合规范。大镜像不要整体载入内存。
+
+实测 GNU gzip 1.13 / Python 3.12：两个 member 分别解压为 5 和 9 字节；`gzip -lv` 报 9，完整解码报 14。截去第二个 member 的最后 4 字节后，管道仍计出 14，但 gzip 返回失败，第二个解码器的 `eof` 为假。
+
+参考：[RFC 1952 §2.2–2.3](https://www.rfc-editor.org/rfc/rfc1952.html) · [GNU gzip 手册 §4](https://www.gnu.org/software/gzip/manual/gzip.html) · [Python gzip](https://docs.python.org/3.12/library/gzip.html#gzip.decompress) · [Python zlib](https://docs.python.org/3.12/library/zlib.html#zlib.Decompress.eof)。
+
 ### 目录副本验收
 
 - **`cp -a` 成功也要检查元数据**：GNU `cp -a` 尽量保留属主、模式、时间和链接；某些扩展属性或 SELinux 上下文保留失败不会令它报错退出。需要这些证据时，从源与副本分别记录 ACL、扩展属性和属主，并说明目标文件系统不支持的项目。见 [GNU cp](https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html)。
