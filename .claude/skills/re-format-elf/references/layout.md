@@ -54,6 +54,7 @@ ELF 文件 = ELF 头（ehdr）+ 程序头表（phdr，供加载器）+ 节区（
 32 位顺序不同：p_type、p_offset、p_vaddr、p_paddr、p_filesz、p_memsz、p_flags、p_align（p_flags 在第 7 个而不是第 2 个）。字段约束见 [ELF gABI：Program Header](https://gabi.xinuos.com/elf/07-pheader.html)。
 
 - PT_LOAD：定义需要装载进进程内存映像的 loadable segment（按 p_filesz/p_memsz 建立常规文件→内存映射）；可执行文件至少 1 个，通常 2-4 个（R、R X、R W）。**不要表述成"唯一被映射的段类型"**——PT_PHDR 在存在时同时描述程序头表在文件与内存映像中的位置，PT_TLS 等也具运行时内存语义
+- PT_TLS：描述每线程的 TLS 初始化模板，而不是各线程运行时实例的地址；详见下方[线程局部存储](#线程局部存储pt_tls)。
 - PT_DYNAMIC：指向 .dynamic 段（DT_* 标签数组），动态链接入口
 - PT_INTERP：解释器路径字符串（`/lib64/ld-linux-x86-64.so.2`）
 - PT_GNU_STACK：**存在时**由 PF_X 决定是否请求可执行栈（内核按该 header 的 p_flags 控制用户栈权限）。**缺失时不能一律推断**，且分两个层面：内核装载主程序时按目标 ABI/实现决定（x86-64 上缺失按不可执行处理，ia32 上缺少 PT_GNU_STACK 会走 READ_IMPLIES_EXEC 使映射实际可执行）；glibc 的 `dlopen` 判据不同——缺 header 时按该 ABI 的默认栈权限处理（x86/x86-64/arm32 等视为要求可执行栈、aarch64/riscv 等不要求），"要求可执行栈而进程未启用"即报 `cannot enable executable stack`（见 SKILL.md 坑）
@@ -67,7 +68,7 @@ ELF 文件 = ELF 头（ehdr）+ 程序头表（phdr，供加载器）+ 节区（
 |---|---|---|---|
 | 0x00 | sh_name | u32 | 节名在 .shstrtab 内的偏移（0=无名） |
 | 0x04 | sh_type | u32 | 1=PROGBITS 2=SYMTAB 3=STRTAB 4=RELA 5=HASH 6=DYNAMIC 8=NOBITS(.bss) 9=REL 11=DYNSYM 14=INIT_ARRAY 15=FINI_ARRAY；0x6ffffff6=GNU_HASH |
-| 0x08 | sh_flags | u64 | 1=SHF_WRITE 2=SHF_ALLOC 4=SHF_EXECINSTR（A 标志 = 需装载进内存） |
+| 0x08 | sh_flags | u64 | 1=SHF_WRITE 2=SHF_ALLOC 4=SHF_EXECINSTR 0x400=SHF_TLS（A 标志 = 需装载进内存） |
 | 0x10 | sh_addr | u64 | 装载后的虚拟地址（非 ALLOC 节为 0） |
 | 0x18 | sh_offset | u64 | 文件偏移（NOBITS 节无内容） |
 | 0x20 | sh_size | u64 | 节大小 |
@@ -110,6 +111,15 @@ ELF 文件 = ELF 头（ehdr）+ 程序头表（phdr，供加载器）+ 节区（
 - 动态区（.dynsym/.dynstr/.gnu.hash/.rela.*/.dynamic/.got）全部带 SHF_ALLOC，因为运行时需要；.symtab/.strtab 不带——被 strip 后只剩动态区
 - 惰性绑定二进制有 .plt/.plt.got + .rela.plt；`-z now`（全 RELRO）二进制 GOT 装载时填好，只读
 - 现代发行版默认 `-z now` + PIE（e_type=DYN），部分构建无 .plt（GOT 直调）
+
+## 线程局部存储（PT_TLS）
+
+- **区分加载段与 TLS 模板。** 用 `readelf -lW` 找 PT_TLS：`p_offset` / `p_vaddr` 是初始化映像的文件偏移 / 链接虚拟地址，`p_filesz` 为初始化字节数，`p_memsz` 为模板总大小（含对齐填充与零初始化区），`p_align` 为 TLS 模板对齐。用 `readelf -SW` 对照带 SHF_TLS（T）的节：常见 `.tdata` 为 PROGBITS，`.tbss` 为 NOBITS。不能把 `p_memsz-p_filesz` 全算成某个变量的大小。
+- **先读符号类型再解释 Value。** `readelf -sW` 中，ET_REL 的已定义 TLS 符号仍按所在节的偏移解释；ET_EXEC/ET_DYN 的已定义 STT_TLS 符号值是相对该模块 TLS 模板的偏移，不是普通链接虚拟地址。初始化数据位于其合法模板范围内时，文件偏移为 `PT_TLS.p_offset + st_value`；零初始化区没有对应的变量文件字节，不能按相同公式读取。未定义 TLS 符号另看 Ndx=UND。
+- **地址重合不一定是节布局错误。** `.tbss` 的 sh_addr 可能与后继非 TLS 节（如 `.init_array`）重合：TLS 实例由线程独立分配，不与普通进程全局变量共用这个地址。PT_TLS 的 R 标志也不代表每线程的变量只读。不要对 TLS 符号直接套普通 `load_bias + st_value`；运行时需结合线程、模块与目标 ABI 的 TLS 寻址模型。
+- **验证样例（只运行自制程序）：** GCC 14.2 / GNU readelf 2.44，`_Thread_local int seed=42; _Alignas(16) _Thread_local int counter;`。ET_REL 中二者 Value 均为 0、Ndx 不同；链接为 PIE、非 PIE、共享对象后 Value 分别为 0 和 0x10。PT_TLS FileSiz=4、MemSiz=20、Align=16；`.tbss` 大小只有 4。PIE 的 `.tbss` 与 `.init_array` 同为 0x3dd0；`readelf -x .tdata` 显示 42 的小端初值。在主线程先修改变量再创建 pthread，新线程仍初始为 42、0，且两个线程的实例地址不同、修改互不影响；普通全局变量地址相同。
+
+参考：[ELF gABI 4.2 §7.7 TLS](https://gabi.xinuos.com/v42/elf/07-pheader.html) · [ELF gABI 4.2 符号类型](https://gabi.xinuos.com/v42/elf/05-symtab.html) · [Oracle ELF TLS 格式](https://docs.oracle.com/cd/E19683-01/817-3677/chapter8-tbl-1/index.html)。
 
 ## 动态链接对象链（符号解析路径）
 

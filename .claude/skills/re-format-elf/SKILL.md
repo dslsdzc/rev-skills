@@ -56,7 +56,7 @@ capabilities: [elf-parser]
    0x34  e_ehsize      64（32 位为 52）
    0x38  e_phnum | 0x3A e_shentsize | 0x3C e_shnum | 0x3E e_shstrndx
    ```
-   三表关系: `readelf -h` 输出的每个字段都能在文件前 64 字节里手工核对（`xxd -l 64`）；程序头描述"哪些文件区段按什么权限/对齐映射到内存"，节头描述"文件里的符号/字符串/代码等命名区段"。字段全表与布局图见 [[layout]]。
+   三表关系: `readelf -h` 输出的每个字段都能在文件前 64 字节里手工核对（`xxd -l 64`）；程序头描述"哪些文件区段按什么权限/对齐映射到内存"，节头描述"文件里的符号/字符串/代码等命名区段"。字段全表与布局图见 [[layout]]。 PT_TLS 的模板与 STT_TLS 符号偏移不按普通虚拟地址解释，见[线程局部存储](references/layout.md#线程局部存储pt_tls)。
 
 3. **初始化与终止回调（.init_array / .fini_array）**：
    ```sh
