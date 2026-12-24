@@ -25,14 +25,14 @@ ELF 文件 = ELF 头（ehdr）+ 程序头表（phdr，供加载器）+ 节区（
 | 0x14 | e_version | u32 | 1 |
 | 0x18 | e_entry | u64 | 入口点（DYN 下为相对基址的偏移） |
 | 0x20 | e_phoff | u64 | 程序头表文件偏移 |
-| 0x28 | e_shoff | u64 | 节头表文件偏移 |
+| 0x28 | e_shoff | u64 | 节头表文件偏移（0 表示无节头表） |
 | 0x30 | e_flags | u32 | 架构相关（如 MIPS 的 ABI/ISA/PIC/NaN 等位，见 EF_MIPS_*；**不含字节序**——字节序始终看 e_ident[EI_DATA]） |
 | 0x34 | e_ehsize | u16 | 64（32 位为 52） |
 | 0x36 | e_phentsize | u16 | 56（32 位为 32） |
 | 0x38 | e_phnum | u16 | 程序头条数（=PN_XNUM 0xffff 时真实值在 shdr[0].sh_info） |
 | 0x3A | e_shentsize | u16 | 64（32 位为 40） |
-| 0x3C | e_shnum | u16 | 节头条数（=0 时真实值在 shdr[0].sh_size——与 e_phnum 不是同一套规则） |
-| 0x3E | e_shstrndx | u16 | 节名表（.shstrtab）在节头表里的索引（=SHN_XINDEX 0xffff 时真实索引在 shdr[0].sh_link） |
+| 0x3C | e_shnum | u16 | 节头条数（e_shoff 非零且 e_shnum=0 时取 shdr[0].sh_size；无节头表时为 0） |
+| 0x3E | e_shstrndx | u16 | 节名表在节头表里的索引（SHN_UNDEF=无节名表；SHN_XINDEX 0xffff 时取 shdr[0].sh_link） |
 
 32 位偏移变化：e_entry=0x18(4B)、e_phoff=0x1C、e_shoff=0x20、e_flags=0x24、e_ehsize=0x28、e_phentsize=0x2A、e_phnum=0x2C、e_shentsize=0x2E、e_shnum=0x30、e_shstrndx=0x32。
 
@@ -139,7 +139,10 @@ ELF 文件 = ELF 头（ehdr）+ 程序头表（phdr，供加载器）+ 节区（
 ## 实现教训（内化）
 
 - 一切偏移以 e_ident[4]（class）分派：32/64 位结构大小不同，解析器先读 class 再选格式
-- **扩展编号（extended numbering）是三套独立规则**，手写解析器必须分别实现，不能共用一套逻辑：`e_phnum==PN_XNUM(0xffff)` → 真实程序头数在 `shdr[0].sh_info`；`e_shnum==0` → 真实节头数在 `shdr[0].sh_size`；`e_shstrndx==SHN_XINDEX(0xffff)` → 真实索引在 `shdr[0].sh_link`。三者都以"节 0 存在"为前提——建议配 parser fixture 验证这三条路径（工具一般已处理）
+- **扩展编号（extended numbering）先判断表是否存在。** `e_shoff==0 && e_shnum==0` 表示无节头表，不读取节 0。表存在且真实节数达到 SHN_LORESERVE (0xff00) 时，`e_shnum==0` 取 `shdr[0].sh_size`；`e_phnum==PN_XNUM(0xffff)` 取 `shdr[0].sh_info`；`e_shstrndx==SHN_XINDEX(0xffff)` 取 `shdr[0].sh_link`。三条规则独立；普通 `e_shstrndx==SHN_UNDEF` 只表示无节名表，不等于无节头表。
+- **解码与范围校验分开。** 按 ELF class/字节序校验节头条目大小、SHT_NULL 节 0 与文件范围，再读取扩展值；用除法先校验 count <= (file_size - table_offset) / entry_size（先检查 offset 合法、entry_size 非零），避免乘加溢出。扩展值要求节 0 但表不存在或截断时，标记结构不完整，不猜测真实数量。节名索引非零时须落在已解码节表内且指向字符串表。
+- **符号的节索引还有独立扩展表。** `st_shndx==SHN_XINDEX` 时，不读节 0 的 sh_link：找 `SHT_SYMTAB_SHNDX`，确认它的 sh_link 指向该符号表，按同一符号序号读取 32 位实际节索引（按目标字节序）；检查表项数量与符号数对应、索引有效。其余符号的扩展项应为 0。缺表、错关联、截断时报告无法确定所属节，不把 0xffff 当成普通索引。
+- **实测（GNU binutils 2.44）**：无节表的离线 ET_CORE 头部样例，`readelf -hW` 表示节数 0；由 65,280 个数据节生成的 ET_REL 样例，原始 e_shnum=0、e_shstrndx=0xffff，节 0 的 sh_size=65288、sh_link=65287，`readelf -hW` 显示 0 (65288) 和 65535 (65287)。该样例末尾数据符号原始 st_shndx=0xffff；对应 SHT_SYMTAB_SHNDX 项为 65283，`readelf -sW` 的 Ndx 也显示 65283。`readelf -SW` 检查扩展表类型、Link 与大小，必要时按上述字段核对原始字节。参考 [ELF gABI 4.2：ELF header](https://gabi.xinuos.com/v42/elf/02-eheader.html) · [Sections](https://gabi.xinuos.com/v42/elf/03-sheader.html) · [Symbol Table](https://gabi.xinuos.com/v42/elf/05-symtab.html)。
 - 大端目标（MIPS 固件常见）解析前按 EI_DATA 换字节序，别默认小端
 - readelf 能正常解析 ≠ 结构"正确"：工具解析器有容错，关键结论（GOT 可写性、加载范围）对照 phdr 手工核一遍
 
