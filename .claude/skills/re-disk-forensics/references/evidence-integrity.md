@@ -56,6 +56,16 @@ sha256sum --check --strict trusted.sha256
 
 参考：[GNU cp 的保留属性](https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html) · [GNU stat 的时间戳字段](https://www.gnu.org/software/coreutils/manual/html_node/stat-invocation.html)。
 
+## SQLite 数据库副本的页级验收
+
+- 从采集记录区分文件系统快照、SQLite Online Backup API 的一致性快照、以及经过重建的数据库（如 VACUUM INTO 产生的副本）。后两者不能代替原始主文件与同一时点 WAL/回滚日志；一致性快照不保证与磁盘上的主文件逐字节相同。
+- 在隔离的工作副本上分别以只读方式查询 `PRAGMA page_size;`、`PRAGMA page_count;`、`PRAGMA freelist_count;`、`PRAGMA integrity_check;`，另核对已知记录和文件 SHA-256。前三项描述当前数据库视图的页大小、总页数和空闲页数；WAL 存在时不能直接将页数乘页大小当作主文件长度。空闲页数不同说明页级状态不同，但空闲页数相同也不证明页内容相同。
+- 经过重建的副本即使所有现存记录一致、`integrity_check` 返回 `ok`，也不能据此认定原库没有删除痕迹；未取得原始页和事务日志时，明确限制结论范围。
+
+实测 SQLite 3.55.0：自制数据库（页大小 1024）删除测试记录后为 20 页、11 个空闲页；Online Backup API 副本仍为 20/11，重建副本为 8/0。三份的现存记录及结构检查结果相同，源库 SHA-256 未变。另一个 WAL 样本的主文件仅 1024 字节，查询的逻辑页数为 32（每页 1024 字节）。
+
+参考：[SQLite Online Backup API](https://sqlite.org/backup.html) · [SQLite VACUUM](https://sqlite.org/lang_vacuum.html) · [SQLite PRAGMA](https://sqlite.org/pragma.html#pragma_freelist_count)。
+
 ## SQLite 复合外键没有 rowid 时怎么定位
 
 在已核验的工作副本上，先用 `PRAGMA foreign_key_check(child);` 确认哪条约束出错，再用 `PRAGMA foreign_key_list(child);` 按外键编号和列顺序找全父子列。示例中的子表是 `WITHOUT ROWID`，主键为 `id`，外键 `(a,b)` 对应父表同名列；实际子表若有复合主键，返回全部主键列。
