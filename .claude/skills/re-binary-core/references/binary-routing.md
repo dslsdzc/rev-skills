@@ -34,3 +34,14 @@
 7. **给递归读取设上限。** 只读任务需要的成员；限制嵌套层数、成员数和累计解压字节，流式读取时按实际字节计数。超限记“未检查”而不是“无代码”；判断类型不需要执行、导入或实例化成员。
 
 实测：两个名称都叫 `same` 的 ZIP 成员，一个是 ELF 对象，一个是 Python 字节码。逐个读 `ZipInfo` 才能都识别；按名字读只得到后一项。第三个成员的文本中也出现了 Wasm 魔数，但它没有可验证的模块边界。
+
+
+### ZIP 流式写入的成员边界
+
+- ZIP local file header 的通用标志 bit 3 置位时，CRC32 和两个长度字段可暂留零值；ZIP64 的长度字段也可能为 `0xffffffff`，由扩展字段和后续 data descriptor 描述。不能据此判定成员为空或损坏。
+- 对有完整中央目录的单卷 ZIP，用 Python `zipfile.ZipFile.infolist()` 枚举成员。以 `ZipInfo.header_offset` 核对 local header，载荷起点为该偏移 + 30 + 本地文件名长度 + 本地扩展字段长度（不要用中央目录的长度替代）；载荷终点用中央目录的 `compress_size` 换算。bit 3 置位时，descriptor 紧随压缩数据，记录 CRC32 与压缩前后的长度。普通长度字段为 4 字节，ZIP64 长度字段为 8 字节；descriptor 的 `0x08074b50` 签名可省略，因此不能只凭扫描该魔数判断边界。
+- 同时检查中央目录、本地头、descriptor 和成员的预期范围是否自洽；在解压限额内用 `ZipFile.open(info)` 逐块读取至 EOF（Python 会核对成员 CRC）。记录实际解压长度和 CRC 是否通过。目录可读不代表成员内容完整；CRC 通过也不等于来源可信。中央目录缺失时先标明结构不完整，不从零长度或单个签名推定完整成员。
+
+实测 Python 3.12.16：同一 84 字节文本压缩为 26 字节，可定位输出的本地头直接记录长度和 CRC；不可定位输出的本地头 bit 3 置位且三个字段为 0，载荷后为 16 字节 descriptor。强制 ZIP64 的小样本则在本地头使用 `0xffffffff` 与 ZIP64 扩展字段，载荷后 descriptor 为 24 字节。三份样本均可正确读取，CRC 校验通过。
+
+参考：[PKWARE APPNOTE §4.3.7–4.3.9、§4.4.4、§4.5.3](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) · [Python 3.12 zipfile](https://docs.python.org/3.12/library/zipfile.html#zipfile.ZipFile.open)。
