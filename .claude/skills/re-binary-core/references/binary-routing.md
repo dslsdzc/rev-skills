@@ -45,3 +45,13 @@
 实测 Python 3.12.16：同一 84 字节文本压缩为 26 字节，可定位输出的本地头直接记录长度和 CRC；不可定位输出的本地头 bit 3 置位且三个字段为 0，载荷后为 16 字节 descriptor。强制 ZIP64 的小样本则在本地头使用 `0xffffffff` 与 ZIP64 扩展字段，载荷后 descriptor 为 24 字节。三份样本均可正确读取，CRC 校验通过。
 
 参考：[PKWARE APPNOTE §4.3.7–4.3.9、§4.4.4、§4.5.3](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) · [Python 3.12 zipfile](https://docs.python.org/3.12/library/zipfile.html#zipfile.ZipFile.open)。
+
+### tar/PAX 的原始头与有效成员
+
+- tar 的 PAX 扩展头不是独立文件：类型 `x` 描述下一文件，`g` 描述后续文件的全局属性。本地扩展属性优先于同名全局属性；`path`、`linkpath`、`mtime` 等可覆盖普通头字段。记录原始头和解析后的有效属性，不能把普通头中截断的名称当成成员身份。
+- 对未压缩的普通 tar，Python `tarfile.open(path, 'r:')` 逐个枚举 `TarInfo`，记录 `name`、`offset`、`offset_data`、`size`、`type` 与 `pax_headers`。有扩展头时 `offset` 可能指向扩展头，不能用 `offset + 512` 推定载荷。普通非稀疏文件用 `offset_data` 与有效长度定位载荷，核对范围和 512 字节块填充；稀疏成员要另读稀疏映射，压缩 tar 的这些偏移属于解压后的 tar 字节流。只读普通成员可用 `extractfile(info)`，无需解包整个归档。
+- 时间线保留 PAX 的原始十进制时间文本，有 `mtime` 扩展属性时用 `decimal.Decimal(info.pax_headers['mtime'])` 比较精确时间；Python 的 `info.mtime` 浮点值可能合并不同纳秒时间。普通头的秒级时间也不代表归档实际记录的最高精度。GNU tar 可用 `tar --full-time -tvf archive.tar` 交叉检查。
+
+实测 GNU tar 1.35 / Python 3.12.16：两个相同前 110 字符的长文件名在普通头均截为相同的 100 字节；PAX `path` 保留完整名称。第一个成员 `offset=0`、`offset_data=1536`，载荷 16 字节。两份文件的 PAX mtime 分别为 `1700000000.000000001` 和 `1700000000.000000002`，Python 浮点 mtime 都为 `1700000000.0`，十进制比较和 GNU tar 列表仍能区分。
+
+参考：[GNU tar：POSIX 格式](https://www.gnu.org/software/tar/manual/tar.pdf#page=162) · [Python 3.12 TarInfo](https://docs.python.org/3.12/library/tarfile.html#tarinfo-objects)。
