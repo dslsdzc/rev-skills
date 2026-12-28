@@ -32,6 +32,16 @@ sha256sum --check --strict trusted.sha256
 
 参考：[GNU cp 的稀疏选项](https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html) · [GNU tar 的稀疏文件说明](https://www.gnu.org/software/tar/manual/html_node/sparse.html)。
 
+### tar 归档的结构与内容校验
+
+- tar 普通头的 checksum 只覆盖 512 字节头部，不覆盖成员内容；`tar -tf archive.tar` 能列出成员不等于成员字节正确。先核对可信归档摘要；需要验成员时，按成员序号或头偏移逐个读取普通文件，核对实际长度与可信成员 SHA-256。重复成员名不能只验最后一个。tar.gz 的 gzip 校验只覆盖压缩成员的解码字节流，不替代可信摘要。
+- tar 规定用两个 512 字节零块标记结束。GNU tar 默认可接受缺失的结束块；`tar --warning=missing-zero-blocks -tf archive.tar` 可报告缺失，但仍可能返回 0。检查警告和解析后的归档边界，区分成员内部截断、仅缺结束标记与完整结构。缺结束标记时，已读成员仍可独立校验，但不能据此证明原归档没有后续成员。
+- 如有可信的原目录，且已确认归档只含预期的安全路径，可在独立副本中用 `tar -df archive.tar -C trusted-tree` 比对归档成员与对应文件（包含内容、长度和部分元数据）。该命令不查原目录中未入档的文件，完整交接仍需另验清单；无可信原件时，仅报告结构及可读性结果。
+
+实测 GNU tar 1.35 / Python 3.12.16：20 字节普通成员的归档发生单字节内容损坏后，头 checksum 不变、列表成功、读取长度仍为 20，成员 SHA-256 改变，`tar -df` 报内容不同并返回 1。仅缺结束块的副本仍能列出并比对成员，开启缺失零块警告才报告异常，退出值仍为 0。
+
+参考：[GNU tar 手册 §10 可靠性](https://www.gnu.org/software/tar/manual/tar.pdf#page=197) · [附录 E 归档结构](https://www.gnu.org/software/tar/manual/tar.pdf#page=213) · [§4.2.6 成员比对](https://www.gnu.org/software/tar/manual/tar.pdf#page=79)。
+
 ### gzip 压缩证据的解码校验
 
 - gzip 可连续存放多个 member。每个 member 的 CRC32 和 ISIZE 只描述自己的解压内容，且 ISIZE 是长度对 2³² 取模后的值。GNU `gzip -lv` 的解压长度和 CRC 只对应最后一个 member，不能作为整份镜像长度或完整性证明。
