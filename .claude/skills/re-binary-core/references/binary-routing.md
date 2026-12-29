@@ -55,3 +55,13 @@
 实测 GNU tar 1.35 / Python 3.12.16：两个相同前 110 字符的长文件名在普通头均截为相同的 100 字节；PAX `path` 保留完整名称。第一个成员 `offset=0`、`offset_data=1536`，载荷 16 字节。两份文件的 PAX mtime 分别为 `1700000000.000000001` 和 `1700000000.000000002`，Python 浮点 mtime 都为 `1700000000.0`，十进制比较和 GNU tar 列表仍能区分。
 
 参考：[GNU tar：POSIX 格式](https://www.gnu.org/software/tar/manual/tar.pdf#page=162) · [Python 3.12 TarInfo](https://docs.python.org/3.12/library/tarfile.html#tarinfo-objects)。
+
+### tar 稀疏成员的逻辑偏移与实存偏移
+
+- GNU PAX 稀疏格式把文件的非孔洞区间按顺序存放。0.0 用重复的 `GNU.sparse.offset` / `GNU.sparse.numbytes` 属性记录区间，0.1 用 `GNU.sparse.map`，1.0 将十进制区间表放在成员数据区开头并填充至 512 字节边界。1.0 的普通头长度包含这段表和实存数据，不是恢复后的文件长度。
+- Python 3.12 对未压缩 tar 解析后，可用 `TarInfo.sparse` 取得完整的 (逻辑起点, 长度) 集合；0.0 的重复属性不能只从 `pax_headers` 字典读取。在实测三种 PAX 格式中，`offset_data` 已指向第一段实存数据，`size` 是恢复后的逻辑长度。先核对区间有序、不重叠、不越过逻辑长度，且实存长度之和对应原始成员边界（1.0 另计区间表及填充）。若逻辑偏移 x 落在第 i 段，归档偏移为 `offset_data + 前面各段长度之和 + (x - 第 i 段逻辑起点)`；孔洞读为零，没有对应的实存字节。零长度结束区间不占载荷。后续成员位置按实存数据结束和块对齐确定，不能加逻辑长度。
+- 在逻辑字节限额内逐块读取 `extractfile(info)`，校验恢复后的长度和可信摘要；不要把实存片段串联后的摘要当成原文件摘要。压缩 tar 中的映射指向解压后的 tar 流。
+
+实测 GNU tar 1.35 / Python 3.12.16：同一 65536 字节文件，实存区间为 (4096, 4096)、(16384, 4096)，另有 (65536, 0) 结束区间；0.0/0.1 与 1.0 的数据起点分别为 1536、2048，数据均仅 8192 字节，下一个普通成员头分别在 9728、10240。按区间恢复的字节与原文件及 `extractfile(info)` 完全一致，SHA-256 相同。
+
+参考：[GNU tar 附录 E：Sparse Formats](https://www.gnu.org/software/tar/manual/tar.pdf#page=223) · [Python 3.12 tarfile](https://docs.python.org/3.12/library/tarfile.html)。
