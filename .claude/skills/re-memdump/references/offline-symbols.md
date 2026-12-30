@@ -14,6 +14,15 @@
 实测：GNU Binutils 2.44 对无 Build ID 的自制 ELF，`.gnu_debuglink` 找到正确的 `.debug` 时能返回 `main` 的源码行；移走文件或换为同名、CRC 不符的另一次构建后，返回 `??:0`。另用 GCC 的 `-gdwarf-5 -gsplit-dwarf` 构建样例，核对了 skeleton 与 `.dwo` 的 DWO ID 一致。
 
 
+### Build ID 相同，文件内容仍可能不同
+
+- Build ID 用于关联链接产物及其调试文件，不是当前文件完整性的校验值。GNU ld 生成的 Build ID 可在剥离、分离调试信息和链接后处理时保留。分别记录 `readelf -n <文件>` 的 Build ID 和 `sha256sum <文件>` 的当前摘要；同 ID 的不同摘要可能来自正常打包，也可能来自内容变化，不能仅凭 ID 判定是同一份发行文件。
+- 对疑似经过链接后处理的模块，先用可信发行清单确认文件身份，再用 `readelf -lSW` 核对加载范围、节地址与长度；必要时比较目标代码及其引用数据的实际字节。独立调试文件本就可能不含代码载荷，不拿它的整文件摘要或空节内容当作可执行文件摘要。若不能确认目标范围仍与符号文件对应，保留地址和不确定性。
+
+实测 GCC 14.2 / GNU Binutils 2.44：同一自制程序的未剥离文件、`objcopy --only-keep-debug` 生成的调试文件、剥离后的文件，以及链接后仅更新展示标签的副本，Build ID 全部相同，但四份 SHA-256 均不同。最后一份与原程序的 .text 逐字节一致，展示标签却由 sample A 变为 sample B。由此可见，代码节一致也不能证明引用数据或程序行为一致。
+
+参考：[GNU ld --build-id](https://sourceware.org/binutils/docs/ld/Options.html) · [GDB 独立调试文件](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html)。
+
 ### 有行号，但看不到局部变量或类型
 
 - **行表可用不代表 Split DWARF 齐全。** 用 `readelf -wN -wL <主文件或匹配的独立调试文件>` 单独验行表；再用 `readelf -wN -wi <文件>` 检查骨架单元。主文件能给出文件和行号时，变量、类型等信息仍可能在 `.dwo` 里。排查时把“行号可用”和“完整调试信息缺失”分开记。
