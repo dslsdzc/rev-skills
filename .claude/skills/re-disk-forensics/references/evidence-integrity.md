@@ -42,6 +42,15 @@ sha256sum --check --strict trusted.sha256
 
 参考：[GNU tar 手册 §10 可靠性](https://www.gnu.org/software/tar/manual/tar.pdf#page=197) · [附录 E 归档结构](https://www.gnu.org/software/tar/manual/tar.pdf#page=213) · [§4.2.6 成员比对](https://www.gnu.org/software/tar/manual/tar.pdf#page=79)。
 
+### tar 硬链接与对象关系
+
+- 用 `tar -tvf archive.tar` 或 Python `TarInfo.islnk()`、`linkname` 区分普通成员与硬链接；硬链接目标相对于归档根目录，成员大小通常为 0，并不表示目标文件为空。`extractfile(info)` 可读取已解析链接的目标内容；目标缺失或归档成员名重复时，记录成员序号、链接目标和解析结果，不按最后一个同名成员猜测。
+- 交接前后分别记录路径、内容摘要及设备号/inode 分组（`stat -c '%d:%i %h %s %n'`）。比较分组关系而非跨文件系统直接比较 inode 数值。GNU tar 默认记录硬链接，创建时的 `--hard-dereference` 会将其保存为独立普通成员；字节一致不能证明原来的链接关系仍在。采集范围要求覆盖所有硬链接时，检查 `tar --check-links -cf archive.tar ...` 的缺失链接警告，不只看退出值。
+
+实测 GNU tar 1.35 / Python 3.12.16：两个路径指向同一个 16 字节文件，默认归档的第二个成员大小为 0，读取链接仍得 16 字节；解包后仍共享 inode。`--hard-dereference` 归档解包所得两个文件 inode 不同，SHA-256 却与原件一致。`tar -df` 用硬链接归档比对独立文件时返回 1，反向用普通成员归档比对共享 inode 的文件时返回 0。仅归档其中一路径时，`--check-links` 报缺失但返回 0。
+
+参考：[GNU tar §8.3.3 硬链接](https://www.gnu.org/software/tar/manual/tar.pdf#page=158) · [Python TarInfo](https://docs.python.org/3.12/library/tarfile.html#tarinfo-objects)。
+
 ### gzip 压缩证据的解码校验
 
 - gzip 可连续存放多个 member。每个 member 的 CRC32 和 ISIZE 只描述自己的解压内容，且 ISIZE 是长度对 2³² 取模后的值。GNU `gzip -lv` 的解压长度和 CRC 只对应最后一个 member，不能作为整份镜像长度或完整性证明。
