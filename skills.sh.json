@@ -1,0 +1,16 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "hidden": [
+    "wrong-name",
+    "re-empty-body",
+    "no-tools",
+    "re-legacy-key",
+    "re-hyphen-keys",
+    "re-bad-bool",
+    "re-hidden",
+    "broken-link",
+    "gateway-skill",
+    "re-other",
+    "re-ok"
+  ]
+}
