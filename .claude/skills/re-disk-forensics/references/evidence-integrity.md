@@ -85,6 +85,15 @@ sha256sum --check --strict trusted.sha256
 
 参考：[SQLite Online Backup API](https://sqlite.org/backup.html) · [SQLite VACUUM](https://sqlite.org/lang_vacuum.html) · [SQLite PRAGMA](https://sqlite.org/pragma.html#pragma_freelist_count)。
 
+## SQLite 只读连接与 WAL 可见性
+
+- `mode=ro` 限制数据库连接的写操作，并不保证旁路文件不变。SHM 是 WAL 索引和并发协调数据，不是提交日志；应保留采集到的原始 SHM，在独立可写工作目录放置同一时点的主库与 WAL，让 SQLite 必要时重建索引。查询前后分别记录主库、WAL、SHM 的长度和 SHA-256，不将生成的 SHM 认作原始证据。
+- 用 Python `sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)` 在工作副本检查 `PRAGMA journal_mode;`、`PRAGMA integrity_check;` 及已知提交记录。对 immutable 方式另用一份相同的固定副本交叉验证；打开成功、结构检查通过或无新增文件均不能证明 WAL 已被读取。如两种连接的记录不同，先核对主库与 WAL 配对、有效提交边界、SQLite 版本及 VFS，再解释缺失记录。不要在封存件上执行 checkpoint。
+
+实测本地 SQLite 3.46.1 / 3.55.0：主库包含 base 行，checkpoint 后仅在 WAL 提交 wal 行（WAL 4152 字节）。`mode=ro` 读到两行，自动生成 32768 字节 SHM；已有 SHM 的副本也出现其摘要变化，主库和 WAL 摘要不变（3.55.0）。同环境下 `mode=ro&immutable=1` 有无 SHM 均只读到 base 行且报告 journal_mode=delete，两者的完整性检查均为 ok。此为这些本地构建的实测行为，不推定所有版本或 VFS 均忽略 WAL。
+
+参考：[SQLite WAL 只读数据库](https://sqlite.org/wal.html#read_only_databases) · [WAL 文件及索引格式](https://sqlite.org/walformat.html) · [URI 参数](https://sqlite.org/uri.html)。
+
 ## SQLite 复合外键没有 rowid 时怎么定位
 
 在已核验的工作副本上，先用 `PRAGMA foreign_key_check(child);` 确认哪条约束出错，再用 `PRAGMA foreign_key_list(child);` 按外键编号和列顺序找全父子列。示例中的子表是 `WITHOUT ROWID`，主键为 `id`，外键 `(a,b)` 对应父表同名列；实际子表若有复合主键，返回全部主键列。

@@ -88,7 +88,7 @@ capabilities: [disk-forensics]
 
 - **SQLite 检查结果按范围记录**：`PRAGMA quick_check;` 适合初筛，跳过 UNIQUE 检查及索引与表内容的一致性检查；需要核对这些时跑 `integrity_check`。两者的 `ok` 都不涵盖外键；用 `foreign_key_check` 查子表、子行 rowid、父表、外键编号，最后一列对应 `foreign_key_list(子表)` 的编号。子表是 `WITHOUT ROWID` 时第二列为 NULL，按[复合外键定位](references/evidence-integrity.md#sqlite-复合外键没有-rowid-时怎么定位)查子表主键，别用 NULL 当行号。实测同一份含孤儿记录的库，前两项都返回 `ok`，外键检查分别报出普通表的 rowid 和无 rowid 表的 NULL。见 [SQLite PRAGMA](https://sqlite.org/pragma.html#pragma_foreign_key_check)。
 
-- **只读打开 WAL 库失败**：SQLite 3.22.0 起，已有可读的 `-wal`、`-shm`，或可在目录创建它们，或库确实不可变时，才可按相应条件只读打开 WAL 库。保留封存件；把配对文件放在独立副本目录验证。不要把 `immutable=1` 用于仍会更新的库：SQLite 会跳过锁与变更检测。见 [SQLite WAL](https://sqlite.org/wal.html#read_only_databases)和 [URI 参数](https://sqlite.org/uri.html)。
+- **只读打开 WAL 库失败**：SQLite 3.22.0 起，已有可读的 `-wal`、`-shm`，或可在目录创建它们，或库确实不可变时，才可按相应条件只读打开 WAL 库。保留封存件；把配对文件放在独立副本目录验证。不要把 `immutable=1` 用于仍会更新的库：SQLite 会跳过锁与变更检测。只读连接不保证目录和 SHM 不变；也不要仅凭 immutable 打开成功就认定已读到 WAL 中的提交，按[副本校验](references/evidence-integrity.md#sqlite-只读连接与-wal-可见性)复核。见 [SQLite WAL](https://sqlite.org/wal.html#read_only_databases)和 [URI 参数](https://sqlite.org/uri.html)。
 - **SQLite 结构**：页头（page header 字段）、btree 页（interior/leaf 类型）、记录格式（varint 长度编码 / 类型码）、溢出页（大字段跨页）
 - **WAL 恢复**：区分 checkpoint 边界和提交边界。按 WAL 头的 salt 与连续校验链确认有效帧；帧头的提交后页数非零才标记提交。单独报告最后一个有效提交帧之后的未提交痕迹；WAL 重用可能留下旧帧，不能仅凭文件长度或最后一页推断提交。见 [SQLite 文件格式](https://www.sqlite.org/fileformat2.html#the_write_ahead_log)。
 - **取证应用**：浏览器/App 数据库——删除记录恢复（freelist 页残留）、未提交事务提取（WAL 内）
